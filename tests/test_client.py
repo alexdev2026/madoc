@@ -99,13 +99,21 @@ def test_bad_responses_are_errors(server, status, body, message):
         ModelClient(server.url).generate(MESSAGES, SETTINGS)
 
 
-def test_check_model(server):
-    server.reply = (200, b'{"data": [{"id": "test-model"}]}')
+def test_model_must_already_be_loaded(server):
+    models = [
+        {"id": "test-model", "state": "loaded", "quantization": "4bit", "other": 1},
+        {"id": "downloaded", "state": "not-loaded"},
+    ]
+    server.reply = (200, json.dumps({"data": models}).encode())
     client = ModelClient(server.url)
 
-    client.check_model("test-model")
-    with pytest.raises(ModelUnavailableError, match="which has: test-model"):
-        client.check_model("another")
+    details = client.get_model_details("test-model")
+    assert (details["id"], details["quantization"]) == ("test-model", "4bit")
+    assert "other" not in details
+    assert server.requests[0][0] == "/api/v0/models"
+    for model in ("downloaded", "missing"):
+        with pytest.raises(ModelUnavailableError, match="has loaded: test-model"):
+            client.get_model_details(model)
 
 
 def test_server_that_is_not_running_is_an_error():

@@ -14,6 +14,14 @@ from urllib.parse import urlsplit
 
 DEFAULT_URL = "http://127.0.0.1:1234/v1"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+MODEL_DETAILS = (
+    "id",
+    "publisher",
+    "arch",
+    "compatibility_type",
+    "quantization",
+    "loaded_context_length",
+)
 
 
 class ModelError(Exception):
@@ -63,15 +71,22 @@ class ModelClient:
         # Ignore proxy settings, which could send requests to another computer.
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def check_model(self, model: str) -> None:
-        """Raise an error unless a model can be used."""
-        data = self._request("/models")
-        available = [item["id"] for item in data.get("data", [])]
-        if model not in available:
+    def get_model_details(self, model: str) -> dict[str, Any]:
+        """Return the details of a loaded model that can affect its results.
+
+        A model that is not loaded is an error. Otherwise, LM Studio could load
+        it by itself with different settings.
+        """
+        # Only LM Studio's own API shows which models are loaded.
+        data = self._request("/models", base=self._url.removesuffix("/v1") + "/api/v0")
+        models = {item["id"]: item for item in data.get("data", [])}
+        loaded = [name for name, item in models.items() if item["state"] == "loaded"]
+        if model not in loaded:
             raise ModelUnavailableError(
-                f"{model} is not available in LM Studio, which has: "
-                f"{', '.join(available) or 'no models'}"
+                f"{model} is not loaded in LM Studio, which has loaded: "
+                f"{', '.join(loaded) or 'no models'}"
             )
+        return {key: models[model].get(key) for key in MODEL_DETAILS}
 
     def generate(
         self, messages: list[dict[str, str]], settings: ModelSettings
@@ -96,9 +111,15 @@ class ModelClient:
         except (KeyError, IndexError, TypeError, AttributeError) as error:
             raise ModelError(f"unexpected response: {str(data)[:500]}") from error
 
-    def _request(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _request(
+        self,
+        path: str,
+        body: dict[str, Any] | None = None,
+        *,
+        base: str | None = None,
+    ) -> dict[str, Any]:
         request = urllib.request.Request(
-            self._url + path,
+            (base or self._url) + path,
             data=None if body is None else json.dumps(body).encode(),
             headers={"Content-Type": "application/json"},
         )
