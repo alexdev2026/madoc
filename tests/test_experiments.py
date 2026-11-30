@@ -1,6 +1,7 @@
 import hashlib
 import json
 import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ from llm.client import (
 )
 from preprocessing.discovery import discover_repository
 from preprocessing.pipeline import process_repository
-from storage.database import Database, DatabaseError
+from storage.database import Database, DatabaseError, GeneratedDocstring
 from writer.messages import create_messages
 from writer.prompt import SYSTEM_PROMPT
 
@@ -416,6 +417,67 @@ def test_usage(database, components):
     assert (usage["requests"], usage["input_tokens"]) == (3, 20)
     assert (usage["largest_input_tokens"], usage["output_tokens"]) == (10, 10)
     assert usage["errors"] == {"timed out": 1, "the response is empty": 1}
+
+
+def test_context_is_input_and_output_tokens():
+    def result(name, *tokens, **values):
+        values = {"docstring": None, **values}
+        return GeneratedDocstring(
+            name, "hash", input_tokens=tokens[0], output_tokens=tokens[1], **values
+        )
+
+    items = [
+        result("a", 100, 20, docstring="Do it."),
+        result("b", 10, 5, error="not usable"),  # It still used the context.
+        result("c", None, None, error="timed out"),
+    ]
+    usage = summarize_usage({item.component_id: item for item in items})
+
+    assert usage["context_tokens"] == {
+        "requests": 2,
+        "average": 67.5,
+        "min": 15,
+        "max": 120,
+    }
+    assert summarize_usage({})["context_tokens"]["average"] is None
+
+
+def test_time_of_every_part_of_a_run_is_added_up(tmp_path):
+    folder = tmp_path / "results"
+    assert results.summarize_sessions(folder)["sessions"] == 0
+
+    for minutes, count in ((90, 10), (1, 0), (30, 5)):
+        started = datetime.now(UTC) - timedelta(minutes=minutes)
+        results.record_session(folder, started, count)
+    summary = results.summarize_sessions(folder)
+
+    # The part without new results is left out.
+    assert (summary["sessions"], summary["generated"]) == (2, 15)
+    assert summary["seconds"] == pytest.approx(2 * 60 * 60, abs=5)
+
+
+def test_usage_table():
+    usage = {
+        "requests": 15,
+        "context_tokens": {
+            "requests": 15,
+            "average": 1234.56,
+            "min": 90,
+            "max": 12_596,
+        },
+    }
+    sessions = {"sessions": 2, "generated": 15, "seconds": 7384.4}
+    table = results.format_usage(usage, sessions)
+
+    assert "| 2h 3m 4s |" in table
+    assert "| 1,234.6 |" in table
+    assert "| 90 |" in table
+    assert "| 12,596 |" in table
+    assert "incomplete" in results.format_usage(usage, {**sessions, "generated": 9})
+
+    empty = summarize_usage({})
+    table = results.format_usage(empty, results.summarize_sessions(Path("missing")))
+    assert "not recorded" in table
 
 
 def test_uncommitted_changes_are_an_error(monkeypatch):

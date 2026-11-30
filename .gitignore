@@ -15,3 +15,6 @@ experiments.ipynb
 
 # Test cache
 .pytest_cache/
+
+# Reports that are only kept on this computer
+/report/

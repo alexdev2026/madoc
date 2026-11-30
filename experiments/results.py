@@ -5,7 +5,9 @@ import subprocess
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
+from statistics import mean
 from typing import Any
 
 from config.paths import PROJECT_ROOT
@@ -37,11 +39,62 @@ def _git(*arguments: str) -> str:
     ).stdout.strip()
 
 
+def record_session(folder: Path, started: datetime, generated: int) -> None:
+    """Save how long one part of a run took, up to now.
+
+    A run that is stopped and continued has one part for each time. The time
+    between them is not counted. Nothing is saved if there were no new results.
+    """
+    if generated == 0:
+        return
+    finished = datetime.now(started.tzinfo)
+    session = {
+        "started": started.isoformat(timespec="seconds"),
+        "finished": finished.isoformat(timespec="seconds"),
+        "seconds": (finished - started).total_seconds(),
+        "generated": generated,
+    }
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "sessions.jsonl").open("a") as file:
+        file.write(_to_json(session) + "\n")
+
+
+def summarize_sessions(folder: Path) -> dict[str, Any]:
+    """Add up the time of every recorded part of a run.
+
+    Compare `generated` with the number of requests. If it is lower, some parts
+    were not recorded, so the total time is too short.
+    """
+    path = folder / "sessions.jsonl"
+    lines = path.read_text().splitlines() if path.is_file() else []
+    sessions = [json.loads(line) for line in lines]
+    return {
+        "sessions": len(sessions),
+        "generated": sum(session["generated"] for session in sessions),
+        "seconds": sum(session["seconds"] for session in sessions),
+    }
+
+
 def summarize_usage(results: Mapping[str, GeneratedDocstring]) -> dict[str, Any]:
-    """Add up the tokens and time used, and count each kind of error."""
+    """Add up the tokens and time used, and count each kind of error.
+
+    The context used by a request is its input and output tokens together. Only
+    requests that the model replied to are counted.
+    """
     items = list(results.values())
     inputs = [item.input_tokens for item in items if item.input_tokens is not None]
+    context = [
+        item.input_tokens + (item.output_tokens or 0)
+        for item in items
+        if item.input_tokens is not None
+    ]
     return {
+        "context_tokens": {
+            "requests": len(context),
+            "average": mean(context) if context else None,
+            "min": min(context, default=None),
+            "max": max(context, default=None),
+        },
         "requests": len(items),
         "input_tokens": sum(inputs),
         "largest_input_tokens": max(inputs, default=None),
@@ -80,6 +133,27 @@ def write_results(
         for item in items
     ]
     (folder / "docstrings.jsonl").write_text("".join(f"{line}\n" for line in lines))
+
+
+def format_usage(usage: Mapping[str, Any], sessions: Mapping[str, Any]) -> str:
+    """Create a Markdown table of the time and context that a run used."""
+    context = usage["context_tokens"]
+    time = "not recorded"
+    if sessions["sessions"]:
+        minutes, seconds = divmod(round(sessions["seconds"]), 60)
+        hours, minutes = divmod(minutes, 60)
+        time = f"{hours}h {minutes}m {seconds}s"
+        if sessions["generated"] < usage["requests"]:
+            time += " (incomplete, because some parts were not recorded)"
+    average = "–" if context["average"] is None else f"{context['average']:,.1f}"
+    rows = [
+        ("Total generation time, without scoring", time),
+        ("Average context used (input + output tokens)", average),
+        ("Minimum context used", _number(context["min"])),
+        ("Maximum context used", _number(context["max"])),
+        ("Replies included in the context numbers", _number(context["requests"])),
+    ]
+    return f"## Time and context\n\n{_table('Measurement|Value', rows)}\n"
 
 
 def format_tables(summaries: Summaries) -> str:
@@ -139,6 +213,10 @@ def _table(header: str, rows: list[tuple[str, ...]]) -> str:
     columns = header.split("|")
     lines = [columns, ["---"] * len(columns), *rows]
     return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+
+
+def _number(value: int | None) -> str:
+    return "–" if value is None else f"{value:,}"
 
 
 def _percent(value: float | None) -> str:

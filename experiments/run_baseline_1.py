@@ -7,6 +7,7 @@ Run with: uv run python -m experiments.run_baseline_1
 
 import argparse
 import sys
+from datetime import UTC, datetime
 
 from config.paths import DATA_DIR, DATABASE_PATH, PROJECT_ROOT
 from evaluation.reference_metrics import MissingDataError
@@ -16,7 +17,10 @@ from experiments.generation import read_saved_responses
 from experiments.results import (
     UncommittedChangesError,
     format_tables,
+    format_usage,
     get_code_version,
+    record_session,
+    summarize_sessions,
     summarize_usage,
     write_results,
 )
@@ -34,6 +38,15 @@ def main() -> int:
     )
     args = parser.parse_args()
     run_id = f"baseline_1_{args.model}"
+    # The full results include the repositories' docstrings, so they stay out of
+    # Git. The report only has the scores.
+    folder = DATA_DIR / "results" / run_id
+    generated = 0
+
+    def on_progress(done: int, total: int) -> None:
+        nonlocal generated
+        generated = done
+        _print_progress(done, total)
 
     try:
         code_version = get_code_version()
@@ -43,21 +56,29 @@ def main() -> int:
                 changed = read_saved_responses(database, run_id)
                 print(f"{changed} results changed")
             else:
-                run_baseline_1(
-                    database,
-                    run_id,
-                    [item for items in evaluation.values() for item in items],
-                    SYSTEM_PROMPT,
-                    ModelClient(),
-                    ModelSettings(args.model),
-                    _print_progress,
-                )
+                components = [item for items in evaluation.values() for item in items]
+                started = datetime.now(UTC)
+                try:
+                    run_baseline_1(
+                        database,
+                        run_id,
+                        components,
+                        SYSTEM_PROMPT,
+                        ModelClient(),
+                        ModelSettings(args.model),
+                        on_progress,
+                    )
+                finally:
+                    record_session(folder, started, generated)
             scored = score_run(database, run_id, evaluation)
             summaries = summarize_by_repository(scored)
+            usage = summarize_usage(database.get_docstrings(run_id))
+            sessions = summarize_sessions(folder)
             details = {
                 **database.get_run_details(run_id),
                 "scored_with_commit": code_version,
-                "usage": summarize_usage(database.get_docstrings(run_id)),
+                "usage": usage,
+                "sessions": sessions,
             }
     except (
         DatabaseError,
@@ -69,12 +90,10 @@ def main() -> int:
         print(f"Stopped: {error}", file=sys.stderr)
         return 1
 
-    # The full results include the repositories' docstrings, so they stay out of
-    # Git. The report only has the scores.
-    write_results(DATA_DIR / "results" / run_id, summaries, scored, details)
+    write_results(folder, summaries, scored, details)
     report = PROJECT_ROOT / "results" / f"{run_id}.md"
     report.parent.mkdir(exist_ok=True)
-    tables = format_tables(summaries)
+    tables = f"{format_tables(summaries)}\n{format_usage(usage, sessions)}"
     report.write_text(
         f"# Baseline 1 with {args.model}\n\n"
         f"Scored with commit `{code_version}`.\n\n{tables}",
