@@ -13,6 +13,7 @@ from storage.database import (
     SCHEMA_VERSION,
     Database,
     DatabaseError,
+    GeneratedDocstring,
     RecordNotFoundError,
 )
 
@@ -424,6 +425,74 @@ def test_single_file_that_works_again_is_no_longer_a_failure(repo, database):
 
     assert database.get_repository("demo").failures == {}
     assert database.get_cleaned_source("demo::bad.py") == "x = 1\n"
+
+
+# Generated docstrings
+
+
+def test_generated_docstrings(database):
+    database.create_run("run", "baseline_1", {"model": "a", "seed": 0})
+    result = GeneratedDocstring(
+        component_id="demo::a.py::f",
+        input_hash="abc",
+        docstring="Do it. é",
+        response='"""Do it. é"""',
+        finish_reason="stop",
+        input_tokens=10,
+        output_tokens=5,
+        reasoning_tokens=0,
+        seconds=1.5,
+    )
+    failed = GeneratedDocstring("demo::a.py::g", "def", None, error="timed out")
+    database.save_docstring("run", failed)
+    database.save_docstring("run", result)
+
+    assert database.get_run_details("run") == {"model": "a", "seed": 0}
+    assert database.get_docstrings("run") == {
+        result.component_id: result,
+        failed.component_id: failed,
+    }
+
+    retried = GeneratedDocstring("demo::a.py::g", "def", "Worked.")
+    database.save_docstring("run", retried)
+    assert database.get_docstrings("run")[failed.component_id] == retried
+
+
+def test_runs_cannot_mix_different_details(database):
+    database.create_run("run", "baseline_1", {"model": "a"})
+    database.create_run("run", "baseline_1", {"model": "a"})
+
+    with pytest.raises(DatabaseError, match="different details"):
+        database.create_run("run", "baseline_1", {"model": "b"})
+    with pytest.raises(DatabaseError, match="different details"):
+        database.create_run("run", "baseline_2", {"model": "a"})
+    assert database.get_run_details("run") == {"model": "a"}
+
+
+def test_docstrings_need_a_run(database):
+    with pytest.raises(DatabaseError, match="FOREIGN KEY"):
+        database.save_docstring("missing", GeneratedDocstring("a", "b", "c"))
+    with pytest.raises(RecordNotFoundError):
+        database.get_docstrings("missing")
+
+
+def test_docstrings_are_kept_if_their_component_is_removed(repo, database):
+    database.save(repo.process())
+    database.create_run("run", "baseline_1", {})
+    result = GeneratedDocstring("demo::pkg/a.py::f", "abc", "Do it.")
+    database.save_docstring("run", result)
+    repo.write("pkg/a.py", "x = 1\n")
+
+    database.save(repo.process())
+
+    assert database.get_docstrings("run") == {result.component_id: result}
+
+
+def test_text_that_cannot_be_stored_is_replaced(database):
+    database.create_run("run", "baseline_1", {})
+    database.save_docstring("run", GeneratedDocstring("a", "b", "Bad: \ud800"))
+
+    assert database.get_docstrings("run")["a"].docstring == "Bad: ?"
 
 
 # Errors and several connections

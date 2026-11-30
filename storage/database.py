@@ -1,8 +1,8 @@
-"""Store preprocessing results in SQLite and look them up by ID.
+"""Store preprocessing results and generated docstrings in SQLite.
 
-Tables for later phases can refer to the file and component IDs used here.
-Saving a repository again updates its rows instead of replacing them, so rows
-in other tables that refer to them are kept.
+Other tables can refer to the file and component IDs used here. Saving a
+repository again updates its rows instead of replacing them, so rows that refer
+to them are kept.
 """
 
 import json
@@ -11,6 +11,7 @@ import time
 from collections.abc import Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Self
 
@@ -95,6 +96,33 @@ SCHEMA = (
         PRIMARY KEY (file_id, depends_on)
     ) STRICT
     """,
+    # Every set of docstrings generated with the same model, settings and prompt.
+    """
+    CREATE TABLE IF NOT EXISTS runs (
+        run_id TEXT PRIMARY KEY,
+        configuration TEXT NOT NULL,  -- Such as "baseline_1".
+        details TEXT NOT NULL,  -- JSON, such as the model and prompt.
+        created_at TEXT NOT NULL  -- UTC
+    ) STRICT
+    """,
+    # These do not refer to the components table. Results can take hours to
+    # create, so they are kept even if a component is later removed.
+    """
+    CREATE TABLE IF NOT EXISTS generated_docstrings (
+        run_id TEXT NOT NULL REFERENCES runs ON DELETE CASCADE,
+        component_id TEXT NOT NULL,
+        input_hash TEXT NOT NULL,  -- Identifies the exact messages sent.
+        docstring TEXT,  -- NULL if there was an error.
+        error TEXT,
+        response TEXT,  -- Exactly what the model wrote. NULL if it did not reply.
+        finish_reason TEXT,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        reasoning_tokens INTEGER,
+        seconds REAL,
+        PRIMARY KEY (run_id, component_id)
+    ) STRICT
+    """,
     "CREATE INDEX IF NOT EXISTS files_by_repository ON files (repository_id)",
     "CREATE INDEX IF NOT EXISTS failures_by_repository ON failures (repository_id)",
     "CREATE INDEX IF NOT EXISTS components_by_file ON components (file_id, position)",
@@ -122,6 +150,20 @@ class StoredRepository:
     source_roots: tuple[SourceRoot, ...]
     failures: dict[str, str]  # Reason for each failure, by file ID.
     warnings: list[str]
+
+
+@dataclass(frozen=True)
+class GeneratedDocstring:
+    component_id: str
+    input_hash: str  # Identifies the exact messages sent to the model.
+    docstring: str | None  # None if there was an error.
+    error: str | None = None
+    response: str | None = None  # Exactly what the model wrote, if it replied.
+    finish_reason: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    seconds: float | None = None
 
 
 class Database:
@@ -332,7 +374,82 @@ class Database:
             ],
         )
 
+    def create_run(
+        self, run_id: str, configuration: str, details: dict[str, Any]
+    ) -> None:
+        """Create a run, or continue one that has exactly the same details.
+
+        Mixing different prompts, models or settings in one run would make its
+        results meaningless, so that is an error.
+        """
+        saved = _to_json(details)
+        try:
+            with self._transaction(write=True):
+                row = self._connection.execute(
+                    "SELECT * FROM runs WHERE run_id = ?", (run_id,)
+                ).fetchone()
+                if row is None:
+                    self._connection.execute(
+                        "INSERT INTO runs VALUES (?, ?, ?, ?)",
+                        (
+                            run_id,
+                            configuration,
+                            saved,
+                            datetime.now(UTC).isoformat(timespec="seconds"),
+                        ),
+                    )
+                    return
+        except sqlite3.Error as error:
+            raise DatabaseError(str(error)) from error
+        if (row["configuration"], json.loads(row["details"])) != (
+            configuration,
+            json.loads(saved),
+        ):
+            raise DatabaseError(
+                f"run {run_id} already exists with different details, "
+                "so use another name"
+            )
+
+    def save_docstring(self, run_id: str, result: GeneratedDocstring) -> None:
+        """Save one result, replacing any earlier one for the same component."""
+        values = {
+            key: _replace_surrogates(value) for key, value in asdict(result).items()
+        }
+        try:
+            with self._transaction(write=True):
+                self._connection.execute(
+                    """
+                    INSERT OR REPLACE INTO generated_docstrings VALUES (
+                        :run_id, :component_id, :input_hash, :docstring, :error,
+                        :response, :finish_reason, :input_tokens, :output_tokens,
+                        :reasoning_tokens, :seconds
+                    )
+                    """,
+                    {"run_id": run_id, **values},
+                )
+        except sqlite3.Error as error:
+            raise DatabaseError(str(error)) from error
+
     # Looking things up
+
+    def get_run_details(self, run_id: str) -> dict[str, Any]:
+        return json.loads(self._get_row("runs", "run_id", run_id)["details"])
+
+    def get_docstrings(self, run_id: str) -> dict[str, GeneratedDocstring]:
+        """Return a run's results so far, by component ID."""
+        with self._transaction():
+            self._get_row("runs", "run_id", run_id)
+            rows = self._connection.execute(
+                "SELECT * FROM generated_docstrings WHERE run_id = ? "
+                "ORDER BY component_id",
+                (run_id,),
+            ).fetchall()
+        results = {}
+        for row in rows:
+            values = dict(row)
+            del values["run_id"]
+            results[row["component_id"]] = GeneratedDocstring(**values)
+        return results
 
     def snapshot(self) -> AbstractContextManager[None]:
         """Make several lookups see the same version of the data.
@@ -549,6 +666,13 @@ class Database:
             if self._connection.in_transaction:
                 self._connection.execute("ROLLBACK")
             raise
+
+
+def _replace_surrogates(value: Any) -> Any:
+    """Replace characters that SQLite cannot store, which a model could write."""
+    if isinstance(value, str):
+        return value.encode("utf-8", errors="replace").decode("utf-8")
+    return value
 
 
 def _to_dependency(row: sqlite3.Row) -> Dependency:
