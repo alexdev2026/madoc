@@ -12,3 +12,6 @@ wheels/
 .DS_Store
 data/
 experiments.ipynb
+
+# Test cache
+.pytest_cache/
