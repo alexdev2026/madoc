@@ -9,12 +9,12 @@ import json
 import sqlite3
 import time
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Self
 
-from preprocessing.discovery import RootKind, SourceRoot
+from preprocessing.discovery import FileRole, RootKind, SourceRoot
 from preprocessing.metadata import (
     ClassComponent,
     Dependency,
@@ -334,6 +334,14 @@ class Database:
 
     # Looking things up
 
+    def snapshot(self) -> AbstractContextManager[None]:
+        """Make several lookups see the same version of the data.
+
+        Use this in a `with` statement when another process could save new
+        results between the lookups.
+        """
+        return self._transaction()
+
     def get_repository(self, repository_id: str) -> StoredRepository:
         with self._transaction():
             row = self._get_row("repositories", "repository_id", repository_id)
@@ -355,11 +363,25 @@ class Database:
             warnings=json.loads(row["warnings"]),
         )
 
-    def get_file_ids(self, repository_id: str) -> list[str]:
-        """Return the IDs of every saved file in a repository."""
+    def get_file_ids(
+        self, repository_id: str, role: FileRole | None = None
+    ) -> list[str]:
+        """Return the IDs of the saved files in a repository.
+
+        With a role, only return the files that have it.
+        """
         with self._transaction():
             self._get_row("repositories", "repository_id", repository_id)
-            return sorted(self._file_ids(repository_id))
+            rows = self._connection.execute(
+                """
+                SELECT file_id FROM files
+                WHERE repository_id = :repository_id
+                    AND (:role IS NULL OR role = :role)
+                ORDER BY file_id
+                """,
+                {"repository_id": repository_id, "role": role},
+            ).fetchall()
+        return [row["file_id"] for row in rows]
 
     def get_cleaned_source(self, file_id: str) -> str:
         """Return a file's cleaned source, which is what agents should be given.
@@ -411,14 +433,29 @@ class Database:
                 "SELECT * FROM dependencies WHERE file_id = ? ORDER BY depends_on",
                 (file_id,),
             ).fetchall()
-        return [
-            Dependency(
-                file_id=row["depends_on"],
-                type_checking_only=bool(row["type_checking_only"]),
-                in_function_only=bool(row["in_function_only"]),
-            )
-            for row in rows
-        ]
+        return [_to_dependency(row) for row in rows]
+
+    def get_repository_dependencies(
+        self, repository_id: str
+    ) -> dict[str, list[Dependency]]:
+        """Return the direct dependencies of every saved file in a repository.
+
+        Files without dependencies are included, with an empty list.
+        """
+        with self._transaction():
+            dependencies: dict[str, list[Dependency]] = {
+                file_id: [] for file_id in self.get_file_ids(repository_id)
+            }
+            rows = self._connection.execute(
+                """
+                SELECT dependencies.* FROM dependencies JOIN files USING (file_id)
+                WHERE repository_id = ? ORDER BY file_id, depends_on
+                """,
+                (repository_id,),
+            ).fetchall()
+        for row in rows:
+            dependencies[row["file_id"]].append(_to_dependency(row))
+        return dependencies
 
     def get_all_dependencies(self, file_id: str) -> list[str]:
         """Return the IDs of a file's direct and indirect dependencies."""
@@ -512,6 +549,14 @@ class Database:
             if self._connection.in_transaction:
                 self._connection.execute("ROLLBACK")
             raise
+
+
+def _to_dependency(row: sqlite3.Row) -> Dependency:
+    return Dependency(
+        file_id=row["depends_on"],
+        type_checking_only=bool(row["type_checking_only"]),
+        in_function_only=bool(row["in_function_only"]),
+    )
 
 
 def _to_json(value: Any) -> str:
