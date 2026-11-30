@@ -3,7 +3,7 @@ import json
 import pytest
 
 from preprocessing.discovery import discover_repository
-from preprocessing.pipeline import process_repository, save_results
+from preprocessing.pipeline import process_repository, export_results
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ def test_whole_repository_continues_after_a_failure(repository, tmp_path):
     output = tmp_path / "output"
 
     results = process_repository(repository)
-    save_results(results, output)
+    export_results(results, output)
 
     names = ["good", "last", "middle", "unrelated"]
     assert list(results.files) == [f"demo::pkg/{name}.py" for name in names]
@@ -42,7 +42,7 @@ def test_saved_metadata_matches_the_results(repository, tmp_path):
     output = tmp_path / "output"
 
     results = process_repository(repository)
-    save_results(results, output)
+    export_results(results, output)
     saved = json.loads((output / "metadata/pkg/good.py.json").read_text())
 
     assert saved == results.files["demo::pkg/good.py"].metadata.to_dict()
@@ -57,7 +57,7 @@ def test_single_file_includes_direct_and_indirect_dependencies(repository, tmp_p
     results = process_repository(repository).select(
         repository.get_file("pkg/good.py")
     )
-    save_results(results, output)
+    export_results(results, output)
 
     names = ["good", "last", "middle"]
     assert results.failures == {}
@@ -90,17 +90,17 @@ def test_single_file_gives_the_same_result_as_the_whole_repository(repository):
 def test_originals_are_not_modified(repository, tmp_path):
     before = {file.path: file.path.read_bytes() for file in repository.files}
 
-    save_results(process_repository(repository), tmp_path / "output")
+    export_results(process_repository(repository), tmp_path / "output")
 
     assert {path: path.read_bytes() for path in before} == before
 
 
 def test_outdated_results_are_removed_when_a_file_fails(repository, tmp_path):
     output = tmp_path / "output"
-    save_results(process_repository(repository), output)
+    export_results(process_repository(repository), output)
     repository.get_file("pkg/good.py").path.write_text("def f(:\n")
 
-    save_results(process_repository(repository), output)
+    export_results(process_repository(repository), output)
 
     assert "cleaned/pkg/good.py" not in saved_files(output)
     assert "metadata/pkg/good.py.json" not in saved_files(output)
@@ -119,7 +119,7 @@ def test_unusual_characters_in_docstrings_can_be_saved(repository, tmp_path):
     good = repository.get_file("pkg/good.py")
     good.path.write_text('"""Lone surrogate: \\ud800, and é"""\n', encoding="utf-8")
 
-    save_results(process_repository(repository), output)
+    export_results(process_repository(repository), output)
     saved = (output / "metadata/pkg/good.py.json").read_text(encoding="utf-8")
 
     assert json.loads(saved)["docstring"] == "Lone surrogate: \ud800, and é"

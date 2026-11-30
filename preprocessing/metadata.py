@@ -6,9 +6,9 @@ resolver then adds what depends on other files: Import.resolution,
 Reference.targets and FileMetadata.dependencies.
 """
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 
 class ComponentKind(StrEnum):
@@ -251,3 +251,35 @@ class FileMetadata:
     def to_dict(self) -> dict[str, Any]:
         """Return the metadata in a form that can be saved as JSON."""
         return asdict(self)
+
+
+def metadata_from_dict(data: dict[str, Any]) -> FileMetadata:
+    """Recreate metadata from the result of `FileMetadata.to_dict`."""
+    components = [component_from_dict(item) for item in data["components"]]
+    metadata = _load(FileMetadata, {**data, "components": []})
+    metadata.components = components
+    return metadata
+
+
+def component_from_dict(data: dict[str, Any]) -> ClassComponent | FunctionComponent:
+    if data["kind"] == ComponentKind.CLASS:
+        return _load(ClassComponent, data)
+    return _load(FunctionComponent, data)
+
+
+def _load(kind: Any, value: Any) -> Any:
+    """Turn JSON data into `kind`, such as a dataclass or a list of them."""
+    if get_origin(kind) is Union:  # Such as `Resolution | None`.
+        if value is None:
+            return None
+        [kind] = [option for option in get_args(kind) if option is not type(None)]
+    if get_origin(kind) is list:
+        [item_kind] = get_args(kind)
+        # Component lists mix two types, so they are loaded separately.
+        return [_load(item_kind, item) for item in value]
+    if is_dataclass(kind):
+        hints = get_type_hints(kind)
+        return kind(**{name: _load(hints[name], item) for name, item in value.items()})
+    if isinstance(kind, type) and issubclass(kind, StrEnum):
+        return kind(value)
+    return value

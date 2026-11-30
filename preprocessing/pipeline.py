@@ -1,7 +1,7 @@
 """Run the preprocessing steps on a whole repository or on a single file.
 
-Files are cleaned and parsed, then their imports are resolved. Storing the
-results in a database will be added here once it is built.
+Files are cleaned and parsed, then their imports are resolved. The database in
+storage/database.py holds the main copy of the results.
 """
 
 import json
@@ -20,8 +20,13 @@ from preprocessing.source import SourceError, read_source
 
 @dataclass(frozen=True)
 class ProcessedFile:
-    cleaned: bytes  # In the encoding of the original file.
+    cleaned: bytes
+    encoding: str  # The encoding of both the original and cleaned files.
     metadata: FileMetadata
+
+    @property
+    def cleaned_text(self) -> str:
+        return self.cleaned.decode(self.encoding)
 
 
 @dataclass(frozen=True)
@@ -30,6 +35,7 @@ class ProcessedRepository:
     files: dict[str, ProcessedFile]  # By file ID.
     failures: dict[str, str]  # Reason for each failure, by file ID.
     warnings: list[str]  # Problems that can make import resolution less accurate.
+    is_complete: bool = True  # False if this only has some of the files.
 
     def select(self, target: SourceFile) -> "ProcessedRepository":
         """Keep only a file and its direct and indirect dependencies.
@@ -56,6 +62,7 @@ class ProcessedRepository:
             files={file_id: self.files[file_id] for file_id in file_ids},
             failures={k: v for k, v in self.failures.items() if k in related},
             warnings=self.warnings,
+            is_complete=False,
         )
 
 
@@ -65,6 +72,7 @@ def process_file(file: SourceFile) -> ProcessedFile:
     cleaned = clean_source(source.text)
     return ProcessedFile(
         cleaned=encode_cleaned(cleaned, source),
+        encoding=source.encoding,
         metadata=parse_file(file, source.text, cleaned),
     )
 
@@ -90,11 +98,12 @@ def process_repository(repository: Repository) -> ProcessedRepository:
     return ProcessedRepository(repository, files, failures, libraries.warnings)
 
 
-def save_results(results: ProcessedRepository, output_dir: Path) -> None:
-    """Save cleaned files and metadata, keeping the repository's structure.
+def export_results(results: ProcessedRepository, output_dir: Path) -> None:
+    """Write copies of the results that are easy for people to read.
 
     Cleaned files go in `output_dir/cleaned` and metadata in
-    `output_dir/metadata`.
+    `output_dir/metadata`, with the same folders as the repository. Other code
+    should use the database instead, because older copies can be left here.
     """
     for file in _files_with_ids(results.repository, results.failures):
         # Do not leave older results that look up to date.
