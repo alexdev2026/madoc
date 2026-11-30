@@ -1,0 +1,185 @@
+# MADoc-D review notes
+
+Phase-1 review of the scaffold: the scope doc, the module docstrings, the contracts and the tests,
+read before any implementation. Line numbers refer to the scaffold as delivered.
+
+Status markers: **[fixed]** handled in the implementation; **[open]** needs a team decision or
+belongs to someone else's area; **[doc]** wording only.
+
+## (a) Blocking: the spec or tests are wrong or contradictory
+
+None. Every test I traced is consistent with the scope doc and the docstrings, and the spec can be
+satisfied as written. The items below are gaps (cases the spec doesn't cover) and risks, not
+contradictions.
+
+## (b) Should fix: real risks
+
+1. **`content_hash` ignores fields that reach agents.** `contracts/repo.py:89-107` hashes neither
+   `ComponentRecord.metadata`, `FileRecord.metadata` nor `unresolved_imports`. But
+   `render.metadata_text` (`render.py:18-31`) puts `c.metadata` into every worker and writer
+   context. If the preprocessor changes its metadata between sessions, the plan hash stays the same,
+   so resume accepts the run and mixes contexts built from two index versions.
+   *Fix:* include `metadata` (as JSON with `sort_keys`) in `content_hash`. This changes the golden
+   `index_hash`, so it needs a reviewed golden regeneration by the contract owner. **[open]**
+
+2. **The artifact store is keyed by `file_id` only** (`contracts/store.py:8-24`). A persistent
+   Qdrant collection shared by several runs (different modes, configs, or a degraded run) holds
+   artifacts from *other* runs:
+   - a dependent whose prerequisite failed in *this* run would quietly read the stale artifact
+     instead of reporting it in `missing_dependencies`;
+   - resume's "artifact present" check (`executor.py:91-96`) passes on a stale artifact.
+
+   *Mitigation (implemented):* the executor hands context selection a filtered view of the store
+   that only returns artifacts whose artifact task SUCCEEDED in this run. **[fixed]**
+   *Remaining:* resume repair still can't tell a stale artifact from a current one. Key the store
+   by `(plan_hash or run_id, file_id)`, or record the producing `run_id` in the payload.
+   Storage owner. **[open]**
+
+3. **A writer could read artifacts outside its dependency closure** (`context.py:8-22`). Writer
+   tier 1 and tier 3 follow `calls` and `bases`. If the preprocessor ever resolves a reference to a
+   file that isn't a transitive prerequisite, whether that artifact is present when the writer runs
+   depends on thread timing, so the context would no longer be deterministic.
+   *Fix (implemented):* writers only read artifacts of their own group and of files transitively
+   reachable in `plan.file_graph`. References outside that closure are ignored. **[fixed]**
+
+4. **`depends_on` is sorted as strings, so chunk order is lost.** `plan.py:36` sorts dependencies
+   lexicographically, which puts `...#chunk10` before `...#chunk2`. The `task_id` tiebreak in the
+   priority formula (`plan.py:122`) has the same issue. Anything that takes chunk order from
+   `depends_on` would hand partials to `combine` out of order, breaking "first partial wins".
+   *Fix (implemented):* the combine step orders partials by `ChunkSpec.index`. Consider
+   zero-padding the chunk index in task IDs (`#chunk02`). **[fixed]** (task-ID format **[open]**)
+
+5. **Chunker gap: a class that can't be split** (`chunking.py:58-63`). The spec doesn't say what
+   happens when a class doesn't fit alone *and* either preamble plus class header already exceeds
+   the budget (for example a huge class-level dict), or it has no children to split into.
+   *Fix (implemented):* emit one `oversized=True` chunk holding preamble plus the whole class, with
+   the class and all its descendants as targets. It then becomes CONTEXT_LIMIT like an oversized
+   function. **[fixed]**
+
+6. **A combine where every chunk failed reports success with an empty artifact**
+   (`chunking.py:84-99`, `executor.py:9`). Dependents would then see an empty purpose and no
+   records, and the file would *not* appear in their `missing_dependencies`.
+   *Fix (implemented):* if every partial is `None`, the combine task fails (FAILED), so dependents
+   correctly degrade, block or stop. This is a deviation from the scope doc, listed below. **[fixed]**
+
+7. **Under `block` or `stop`, one oversized chunk loses the whole file** (`core.py:17-24`). The
+   combiner is designed to tolerate failed chunks (`failed_chunks`, `missing_components`). But
+   under `block` the combine task is BLOCKED by any CONTEXT_LIMIT chunk, and with it every writer
+   of the file and every dependent. Under `stop` the whole run ends.
+   *Suggestion:* let combine always use degrade-style readiness. I left this as specified: core
+   readiness is uniform, and changing it would be a spec change. **[open]**
+
+8. **The manifest doesn't record what went into the reducer** (`context.py:71-79`). After a
+   reduction, `included` holds only a `reduced` item whose ref is the task ID, and the tier-1 refs
+   that were compressed are recorded nowhere. Retrieval precision and recall can't be computed for
+   reduced contexts, and nothing can recover it after the run.
+   *Fix (implemented):* new field `ContextManifest.reduced_from: tuple[(kind, ref, tier, tokens)]`,
+   defaulting to `()`, so positional construction still works. **[fixed]** (deviation, listed below)
+
+9. **Store and journal write failures aren't specified** (`executor.py:18-22`). If
+   `put_artifact` raises (Qdrant down), the spec doesn't say whether the task or the run fails.
+   *Implemented:* an `Exception` from the store is recorded as a failed attempt of that task. The
+   core's "any other exception → FAILED" rule applies, and the run continues under the failure
+   policy. A journal error propagates: the journal is the source of truth, so the run stops and is
+   marked "interrupted" if the journal is still writable. *Team to confirm.* If Qdrant is down
+   entirely, every worker fails, so a store outage should probably stop the run instead. **[open]**
+
+10. **Crash windows between journal writes** (`journal.py:6-10`). Saving the docstring, recording
+    the attempt and saving the task state were separate commits. A crash between them left a
+    "succeeded" attempt row next to a RUNNING state, and resume then journaled a second attempt
+    with the same number.
+    *Fix (implemented):* `RunJournal.batch()` groups each task's result writes into one SQLite
+    transaction. For workers, the external store write still comes first, as the spec requires;
+    the upsert is idempotent. **[fixed]**
+
+11. **`ContextPolicy` runs on pool threads** (`executor.py:20-22` and the CLAUDE.md rule). That
+    makes `GuardedContextPolicy.fallbacks` a counter shared across threads, and a MADoc-R context
+    policy must be thread-safe.
+    *Fix (implemented):* the guard's counter is protected by a lock. The thread-safety requirement
+    is now documented in `policy.py`. **[fixed]**
+
+12. **The passthrough oracle is narrower than the docstring.** `plan.py:68-78` allows
+    `if`/`try` blocks and any `__all__` assignment. The golden oracle (`make_golden.py:26-38`)
+    allows only a flat `Import`, `ImportFrom`, `Pass`, a constant expression and a plain
+    `__all__ = ...`. No fixture hits the difference today. A repo whose `__init__.py` has
+    `if TYPE_CHECKING:` or `__all__ += [...]` would make the oracle and the code disagree.
+    *Fix:* align `make_golden.py` with the docstring, and add a fixture for it. **[open]**
+
+13. **`bases` are stored in alphabetical order, not declaration (MRO) order**
+    (`preprocess/stub.py:334`, `tuple(sorted({...}))`). Writer tier 1 picks "the method c
+    overrides" by a breadth-first walk "in `bases` order" (`context.py:15-16`). With more than one
+    internal base, it picks whichever base sorts first, which may not be the one Python resolves.
+    *Fix (preprocessing team):* keep `bases` in declaration order. It is already deterministic,
+    because it is source order. **[open]**
+
+14. **Resume under `stop` together with repair** (`executor.py:91-96`, `core.py:72-77`). Restoring
+    a stopped run re-applies the stop policy. A SUCCEEDED task that repair resets (its artifact is
+    gone) is therefore SKIPPED instead of re-run, unless `retry_failed=True`.
+    *Implemented as specified* (resumed cores always reach `is_finished()`). Document this, or clear
+    `stopped` on repair. **[open]**
+
+15. **Worker tier 1 only looks at direct prerequisites** (`context.py:26-28`). Re-exports through
+    a non-passthrough module (a imports `X` from m, m re-exports it from n) resolve `calls` to n,
+    which is not a direct prerequisite of a, so the reference is dropped. That lowers the
+    retrieval recall MADoc-D is supposed to anchor.
+    *Suggestion:* search transitive prerequisites outside the group. This is still deterministic,
+    because they are all ancestors. Left as specified. **[open]**
+
+16. **The stub preprocessor aborts on one unparsable file** (`preprocess/stub.py:93`, where
+    `ast.parse` raises). The orchestrator side handles it: `is_passthrough_file` treats an
+    unparsable file as content. The real preprocessor should skip and report bad files rather than
+    fail the whole index. Preprocessing owner. **[open]**
+
+17. **The executor docstring contradicts itself** (`executor.py:12-16` vs `:20-22`). Step 3 reads
+    as if candidates and context are built on the main thread before submission. Step 4 and
+    CLAUDE.md say context selection, the policy and the reducer run inside the submitted callable.
+    *Implemented per step 4 and CLAUDE.md:* the main thread only decides, persists and changes
+    state. **[doc]**
+
+## (c) Nice to have
+
+1. **Setup:** `python -m venv` picks up macOS's system Python 3.9. `pip install -e` then fails
+   with a misleading "requires a setuptools-based build" message, because `requires-python` is
+   ≥3.11. Say `python3.11 -m venv .venv` in CLAUDE.md and the README. **[open]**
+2. **Large repos:** `RepoIndex.components_in` and `eligible_components` (`repo.py:73-81`) are
+   O(C) per call. Planning (implemented) groups components by file once, and counts transitive
+   descendants with integer bitsets, so it isn't O(F·C). Journal writes are batched.
+   Real-repo scale is still untested. **[fixed]** (planning side)
+3. **Baseline 2, own file in a cycle** (`context.py:34-36`). A file in a cycle is reachable from
+   itself. *Implemented:* with `baseline2_include_own_file=False` the own file is excluded even
+   then, which matches the intent of D3. **[fixed]**
+4. **Default run IDs have one-second resolution** (`executor.py:88`). Two runs started in the same
+   second on the same index and config collide (`ValueError`). Add milliseconds or a short random
+   suffix if this matters. **[open]**
+5. **Context-overflow shrink state lives in memory only.** After a resume, a task that already
+   overflowed once gets another full-budget try. Harmless. **[open]**
+6. **No manifest when tier 0 alone doesn't fit:** a CONTEXT_LIMIT raised before any agent call
+   journals `manifest=None`. Recording the tier-0 token count would let evaluation report how far
+   over the budget each failure was. **[open]**
+7. **Partials only round-trip JSON-native data.** A worker putting sets or custom objects in
+   `ComponentSemantics.data` makes `save_partial` raise instead of silently changing types.
+   Document it in the worker contract. **[open]**
+8. **Wording** **[doc]**:
+   - §5.1 "constants-in-expressions" reads as if constant assignments are allowed, which
+     contradicts "a constants-only module is not passthrough". Say "bare constant expressions".
+   - §5.5 "writers go in source order" is really (group, file, line).
+9. **Could be deferred (possibly over-engineered for now):**
+   - The tier-1 reducer path has no real reducer yet (D7). It costs little and is tested, so keep it.
+   - The `ContextPolicy` hook exists before any MADoc-R context policy does.
+   - The `stop` policy is unlikely to be used for experiments.
+
+   None of these is complex enough to be worth removing.
+10. **Concurrency changes call order, not outputs.** With `max_concurrency > 1`, the order of
+    agent calls and journal rows depends on completion timing. Contexts don't (item 3), and
+    neither do docstrings from deterministic agents. Only `max_concurrency=1` repeats the call
+    order exactly. Say so in the scope doc.
+
+## Deviations from the scope doc
+
+- `ContextManifest.reduced_from` was added (b8).
+- A combine where every chunk failed is FAILED, not an empty success (b6).
+- A class that can't be split becomes one oversized chunk (b5, a gap the spec doesn't cover).
+- Context selection reads only this run's succeeded artifacts, and writers only read artifacts
+  inside their dependency closure (b2, b3).
+- A policy's valid context choice is reordered into candidate order, so MADoc-R and MADoc-D differ
+  only in *which* items they pick, not in order.
