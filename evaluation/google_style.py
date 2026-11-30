@@ -33,7 +33,7 @@ NAMED_SECTIONS = {"Args", "Raises", "Attributes"}
 
 # Headings may be in bold or be Markdown headings. They can be followed by text.
 HEADING = re.compile(r"(?:#+\s*)?\**([A-Za-z]+)\**:\**(?:\s+(\S.*))?")
-BULLET = re.compile(r"(?:[-•]|\*(?=\s))\s*")
+BULLET = re.compile(r"^(?:[-•]|\*(?=\s))\s*")
 ENTRY = re.compile(
     r"`?(\*{0,2}[A-Za-z_][\w.]*(?:(?:,\s*|\s+or\s+)\*{0,2}[A-Za-z_][\w.]*)*)`?"
     r"\s*(?:\(.*?\))?\s*:(?:\s|$)"

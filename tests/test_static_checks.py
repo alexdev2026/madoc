@@ -121,6 +121,16 @@ def test_format_mistakes_do_not_hide_parameters(section):
     assert parse_docstring(f"Do it.\n\n{section}").names_in("Args") == ["x", "y"]
 
 
+def test_hyphens_in_text_are_not_bullets():
+    parsed = parse_docstring(
+        "Do it.\n\nArgs:\n    x (str): A base64-encoded value.\n"
+        "    y: A UTF-8 value - or None.\n    *args: More * values."
+    )
+
+    assert parsed.problems == []
+    assert parsed.names_in("Args") == ["x", "y", "*args"]
+
+
 def test_words_in_a_sentence_are_not_sections():
     parsed = parse_docstring("Do it.\n\nreturns: this is a sentence.\nNote that: x.")
 
