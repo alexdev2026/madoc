@@ -80,9 +80,12 @@ class Dependency:
     """Another file in the repository that this file relies on."""
 
     file_id: str
+    # These are never both True. If both are False, the file is needed as soon
+    # as this one is loaded.
     # True if every import that leads to the file is under TYPE_CHECKING.
     type_checking_only: bool
-    # True if every import that leads to the file is inside a function.
+    # True if every import that leads to the file is inside a function, without
+    # counting those under TYPE_CHECKING.
     in_function_only: bool
 
 

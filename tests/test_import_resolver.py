@@ -688,7 +688,11 @@ def test_dependencies_record_how_they_are_imported(resolve):
                     from in_class import D
                     def method(self):
                         from lazy import E
+                        from mixed import F
+                if TYPE_CHECKING:
+                    from mixed import G
                 """,
+            "mixed.py": "class F: ...\nclass G: ...",
             "types_only.py": "class A: ...",
             "both.py": "class B: ...\nclass C: ...",
             "in_class.py": "class D: ...",
@@ -703,6 +707,8 @@ def test_dependencies_record_how_they_are_imported(resolve):
         ("demo::both.py", False, False),
         ("demo::in_class.py", False, False),
         ("demo::lazy.py", False, True),
+        # Nothing is imported from this file when main.py is loaded.
+        ("demo::mixed.py", False, True),
         ("demo::types_only.py", True, False),
     ]
 

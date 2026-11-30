@@ -198,15 +198,20 @@ class _ImportResolver:
 
         used_by.pop(file.file_id, None)
         metadata.dependencies = [
-            Dependency(
-                file_id=file_id,
-                type_checking_only=all(i.type_checking_only for i in imports),
-                in_function_only=all(
-                    self._is_in_function(file.file_id, i) for i in imports
-                ),
-            )
+            self._create_dependency(file, file_id, imports)
             for file_id, imports in sorted(used_by.items())
         ]
+
+    def _create_dependency(
+        self, file: SourceFile, dependency_id: str, imports: list[Import]
+    ) -> Dependency:
+        runtime = [item for item in imports if not item.type_checking_only]
+        return Dependency(
+            file_id=dependency_id,
+            type_checking_only=not runtime,
+            in_function_only=bool(runtime)
+            and all(self._is_in_function(file.file_id, item) for item in runtime),
+        )
 
     # Imports and references
 
