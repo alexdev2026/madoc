@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from llm.client import (
     ModelClient,
@@ -67,6 +67,24 @@ def generate_docstrings(
         executor.shutdown(cancel_futures=True)
 
 
+def read_saved_responses(database: Database, run_id: str) -> int:
+    """Get the docstrings out of a run's saved responses again.
+
+    Use this after changing how responses are read. It does not use the model.
+    Return the number of results that changed.
+    """
+    changed = 0
+    for result in database.get_docstrings(run_id).values():
+        if result.response is None or result.finish_reason is None:
+            continue
+        docstring, error = _read_response(result.response, result.finish_reason)
+        updated = replace(result, docstring=docstring, error=error)
+        if updated != result:
+            database.save_docstring(run_id, updated)
+            changed += 1
+    return changed
+
+
 def _is_finished(saved: GeneratedDocstring | None, request: Request) -> bool:
     return (
         saved is not None
@@ -87,15 +105,7 @@ def _generate(
             request.component_id, request.input_hash, None, error=str(error)
         )
 
-    docstring = error_message = None
-    if response.finish_reason != "stop":
-        # It may have been cut off in the middle, so it is not used.
-        error_message = f"the response did not finish: {response.finish_reason}"
-    else:
-        try:
-            docstring = extract_docstring(response.text)
-        except ResponseError as error:
-            error_message = str(error)
+    docstring, error_message = _read_response(response.text, response.finish_reason)
     return GeneratedDocstring(
         component_id=request.component_id,
         input_hash=request.input_hash,
@@ -108,3 +118,14 @@ def _generate(
         reasoning_tokens=response.reasoning_tokens,
         seconds=response.seconds,
     )
+
+
+def _read_response(text: str, finish_reason: str) -> tuple[str | None, str | None]:
+    """Return the docstring in a response, or the reason it cannot be used."""
+    if finish_reason != "stop":
+        # It may have been cut off in the middle, so it is not used.
+        return None, f"the response did not finish: {finish_reason}"
+    try:
+        return extract_docstring(text), None
+    except ResponseError as error:
+        return None, str(error)

@@ -1,0 +1,94 @@
+"""Run Baseline 1 on every evaluation component, then score it.
+
+This can be stopped and started again at any time.
+
+Run with: uv run python -m experiments.run_baseline_1
+"""
+
+import argparse
+import sys
+
+from config.paths import DATA_DIR, DATABASE_PATH, PROJECT_ROOT
+from evaluation.reference_metrics import MissingDataError
+from evaluation.report import summarize_by_repository
+from experiments.baseline_1 import run_baseline_1, score_run
+from experiments.generation import read_saved_responses
+from experiments.results import (
+    UncommittedChangesError,
+    format_tables,
+    get_code_version,
+    summarize_usage,
+    write_results,
+)
+from experiments.targets import get_evaluation
+from llm.client import ModelClient, ModelError, ModelSettings
+from storage.database import Database, DatabaseError
+from writer.prompt import SYSTEM_PROMPT
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", default="gemma-4-e4b")
+    parser.add_argument(
+        "--score-only", action="store_true", help="score the saved responses again"
+    )
+    args = parser.parse_args()
+    run_id = f"baseline_1_{args.model}"
+
+    try:
+        code_version = get_code_version()
+        with Database(DATABASE_PATH) as database:
+            evaluation = get_evaluation(database)
+            if args.score_only:
+                changed = read_saved_responses(database, run_id)
+                print(f"{changed} results changed")
+            else:
+                run_baseline_1(
+                    database,
+                    run_id,
+                    [item for items in evaluation.values() for item in items],
+                    SYSTEM_PROMPT,
+                    ModelClient(),
+                    ModelSettings(args.model),
+                    _print_progress,
+                )
+            scored = score_run(database, run_id, evaluation)
+            summaries = summarize_by_repository(scored)
+            details = {
+                **database.get_run_details(run_id),
+                "scored_with_commit": code_version,
+                "usage": summarize_usage(database.get_docstrings(run_id)),
+            }
+    except (
+        DatabaseError,
+        LookupError,  # The run or a component is not in the database.
+        MissingDataError,
+        ModelError,
+        UncommittedChangesError,
+    ) as error:
+        print(f"Stopped: {error}", file=sys.stderr)
+        return 1
+
+    # The full results include the repositories' docstrings, so they stay out of
+    # Git. The report only has the scores.
+    write_results(DATA_DIR / "results" / run_id, summaries, scored, details)
+    report = PROJECT_ROOT / "results" / f"{run_id}.md"
+    report.parent.mkdir(exist_ok=True)
+    tables = format_tables(summaries)
+    report.write_text(
+        f"# Baseline 1 with {args.model}\n\n"
+        f"Scored with commit `{code_version}`.\n\n{tables}",
+        encoding="utf-8",
+    )
+    print(tables)
+    print(f"Wrote {report}")
+    return 0
+
+
+def _print_progress(done: int, total: int) -> None:
+    if done % 100 == 0 or done == total:
+        print(f"{done} of {total}", flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

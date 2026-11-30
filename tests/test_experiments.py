@@ -1,3 +1,4 @@
+import json
 import threading
 from pathlib import Path
 
@@ -5,9 +6,10 @@ import pytest
 
 from evaluation.report import score_docstring, summarize, summarize_by_repository
 from evaluation.reference_metrics import ReferenceScores
-from experiments import generation, targets
+from experiments import generation, results, targets
 from experiments.baseline_1 import run_baseline_1, score_run
 from experiments.prompt_candidates import EXAMPLES, PROMPTS
+from experiments.results import format_tables, summarize_usage, write_results
 from experiments.targets import find_documented, get_evaluation, is_english
 from llm.client import (
     ModelError,
@@ -173,7 +175,7 @@ def test_context_is_added_without_changing_the_rest(components):
 
 
 def test_prompts_are_different_and_have_the_same_output_rules():
-    assert len(set(PROMPTS.values())) == 5
+    assert len(set(PROMPTS.values())) == 6
     for prompt in PROMPTS.values():
         assert "Reply with only the text of the docstring." in prompt
 
@@ -257,6 +259,22 @@ def test_changed_input_is_generated_again(database, components, monkeypatch):
     run(database, components, client)
 
     assert len(client.requests) == 3
+
+
+def test_saved_responses_can_be_read_again(database, components, monkeypatch):
+    before = run(database, components, FakeClient(replies(Empty="", add=ModelError("x"))))
+    assert generation.read_saved_responses(database, "run") == 0
+    assert database.get_docstrings("run") == before
+
+    monkeypatch.setattr(generation, "extract_docstring", lambda text: f"New: {text}")
+    assert generation.read_saved_responses(database, "run") == 2
+    after = database.get_docstrings("run")
+
+    assert after["demo::mod.py::Empty"].docstring == "New: "
+    assert after["demo::mod.py::Empty"].error is None
+    assert after["demo::mod.py::chinese"].docstring == "New: Return."
+    # There is no response to read, so the error is kept.
+    assert after["demo::mod.py::add"] == before["demo::mod.py::add"]
 
 
 def test_run_stops_if_lm_studio_stops(database, components, monkeypatch):
@@ -343,3 +361,58 @@ def test_all_repositories_are_combined_by_component(database, components):
         "b": 2,
         "all": 3,
     }
+
+
+# Result files
+
+
+def test_results_can_be_written(database, components, tmp_path):
+    run(database, components, FakeClient(replies(Empty="")))
+    scored = score_run(database, "run", {"demo": components})
+    summaries = summarize_by_repository(scored)
+    write_results(tmp_path / "results", summaries, scored, {"model": "é"})
+
+    saved = json.loads((tmp_path / "results/summary.json").read_text())
+    lines = (tmp_path / "results/docstrings.jsonl").read_text().splitlines()
+    rows = {item["component_id"]: item for item in map(json.loads, lines)}
+
+    assert saved["details"] == {"model": "é"}
+    assert saved["results"]["all"]["targets"] == 3
+    assert rows["demo::mod.py::add"]["generated"] == GOOD
+    assert rows["demo::mod.py::add"]["static"]["parameters"]["correct"] == 2
+    assert rows["demo::mod.py::Empty"]["generated"] is None
+    assert rows["demo::mod.py::chinese"]["reference"] is None
+
+
+def test_tables_show_how_many_items_were_scored(database, components):
+    run(database, components, FakeClient(replies()))
+    scored = score_run(database, "run", {"demo": components})
+    tables = format_tables(summarize_by_repository(scored))
+
+    assert "| demo | 3 | 100.0% | 100.0% | 100.0% |" in tables
+    assert "| 1.000 (2) | 100.0% (1) | 100.0% (2) |" in tables
+    assert "Secret" not in tables
+
+
+def test_tables_of_nothing():
+    assert "| all | 0 | – | – | – |" in format_tables(summarize_by_repository({}))
+
+
+def test_usage(database, components):
+    error = ModelError("timed out")
+    results = run(database, components, FakeClient(replies(add=error, Empty="")))
+    usage = summarize_usage(results)
+
+    assert (usage["requests"], usage["input_tokens"]) == (3, 20)
+    assert (usage["largest_input_tokens"], usage["output_tokens"]) == (10, 10)
+    assert usage["errors"] == {"timed out": 1, "the response is empty": 1}
+
+
+def test_uncommitted_changes_are_an_error(monkeypatch):
+    output = {"status": " M main.py", "rev-parse": "abc123"}
+    monkeypatch.setattr(results, "_git", lambda command, *_: output[command])
+    with pytest.raises(results.UncommittedChangesError, match="main.py"):
+        results.get_code_version()
+
+    output["status"] = ""
+    assert results.get_code_version() == "abc123"

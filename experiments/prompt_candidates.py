@@ -1,7 +1,8 @@
 """The system prompts that were compared for the writer agent.
 
-Each one adds to an earlier one, to show what each addition changes. The chosen
-prompt is copied to writer/prompt.py.
+Each of the first five adds to an earlier one, to show what each addition
+changes. "minimal" scored best, but it guessed some types and behavior, and did
+not explain <context>. "grounded" was then written to fix only those problems.
 """
 
 TASK = "You write docstrings for Python code."
@@ -13,6 +14,12 @@ MINIMAL_TASK = (
 OUTPUT = (
     "Reply with only the text of the docstring. Do not include quotes around it, "
     "any code, a code block or comments about your answer."
+)
+
+GROUNDING = (
+    "Only describe what the code shows. Do not guess types, exceptions or "
+    "behavior. If the code does not give a type, leave it out. If <context> is "
+    "given, use it to understand the target, but only document the target."
 )
 
 RULES = """\
@@ -132,4 +139,5 @@ PROMPTS = {
     "accurate": "\n\n".join([TASK, RULES, ACCURACY, OUTPUT]),
     "template": "\n\n".join([TASK, RULES, ACCURACY, TEMPLATE, OUTPUT]),
     "examples": "\n\n".join([TASK, RULES, ACCURACY, EXAMPLES, OUTPUT]),
+    "grounded": "\n\n".join([TASK, MINIMAL_TASK, GROUNDING, OUTPUT]),
 }

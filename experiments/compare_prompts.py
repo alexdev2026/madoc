@@ -9,6 +9,7 @@ import json
 from config.paths import DATABASE_PATH, DATA_DIR
 from evaluation.report import summarize_by_repository
 from experiments.baseline_1 import run_baseline_1, score_run
+from experiments.generation import read_saved_responses
 from experiments.prompt_candidates import PROMPTS
 from experiments.targets import get_development
 from llm.client import ModelClient, ModelSettings
@@ -20,6 +21,9 @@ def main() -> None:
     parser.add_argument("--model", default="gemma-4-e4b")
     # Results differ between runs, so one run cannot show a small improvement.
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument(
+        "--score-only", action="store_true", help="score the saved responses again"
+    )
     args = parser.parse_args()
 
     client = ModelClient()
@@ -31,9 +35,13 @@ def main() -> None:
         for repeat in range(1, args.repeats + 1):
             for name, prompt in PROMPTS.items():
                 run_id = f"prompts_{args.model}_{name}_{repeat}"
-                run_baseline_1(
-                    database, run_id, components, prompt, client, settings
-                )
+                if args.score_only:
+                    changed = read_saved_responses(database, run_id)
+                    print(f"{changed} results changed in {run_id}")
+                else:
+                    run_baseline_1(
+                        database, run_id, components, prompt, client, settings
+                    )
                 scored = score_run(database, run_id, development)
                 summaries[run_id] = summarize_by_repository(scored)
                 print(f"finished {run_id}", flush=True)
