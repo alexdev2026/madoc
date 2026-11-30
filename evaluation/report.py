@@ -80,6 +80,11 @@ def summarize(scored: Iterable[ScoredDocstring]) -> dict[str, Any]:
         for item in items
         if item.static.returns_correct is not None
     ]
+    returns_strict = [
+        item.static.returns_strict
+        for item in items
+        if item.static.returns_strict is not None
+    ]
     compared = [item for item in items if item.reference is not None]
     detailed = [
         item
@@ -107,6 +112,7 @@ def summarize(scored: Iterable[ScoredDocstring]) -> dict[str, Any]:
             ),
             "exceptions_expected": expected_exceptions,
             "returns_correct": _mean(returns),
+            "returns_strict": _mean(returns_strict),
             "returns_checked": len(returns),
             "format_problems": dict(problems.most_common()),
         },

@@ -173,16 +173,25 @@ def format_tables(summaries: Summaries) -> str:
             f"({item['static']['exceptions_expected']:,})",
             f"{_percent(item['static']['returns_correct'])} "
             f"({item['static']['returns_checked']:,})",
+            _percent(item["static"]["returns_strict"]),
         )
         for name, item in summaries.items()
     ]
     tables = [
         "## Static checks",
         "The numbers in brackets show how many items each score is based on.",
+        "Returns/Yields follows Google's guide. A summary that starts with "
+        '"Return(s)" or "Yield(s)" can replace the section, and `Returns: None` '
+        "is accepted if nothing is returned. Only how the summary starts is "
+        "checked, not whether it explains the result. The strict rule only "
+        "checks which sections are used. It was the main rule until both "
+        "Gemma and Bonsai had run Baseline 1, and is included because the rule "
+        "was changed after seeing those results. Section headings and `None` "
+        "also stopped counting as made-up parameters at that point.",
         _table(
             "Repository|Targets|Coverage|Code preserved|Google style|"
             "Parameter precision|Parameter recall|Parameter F1|"
-            "Exception coverage|Returns/Yields correct",
+            "Exception coverage|Returns/Yields correct|Returns/Yields (strict rule)",
             static,
         ),
     ]

@@ -325,6 +325,7 @@ def test_scores(database, components):
     assert static["parameter_f1"] == static["exception_coverage"] == 1
     assert (static["parameters_expected"], static["exceptions_expected"]) == (2, 1)
     assert (static["returns_correct"], static["returns_checked"]) == (1, 2)
+    assert static["returns_strict"] == 1
     # The Chinese docstring is not compared, and one of the others is short.
     assert summary["reference"]["compared"] == 2
     assert summary["reference_10_words_or_more"]["compared"] == 1
@@ -339,7 +340,7 @@ def test_missing_docstrings_count_as_failures(database, components):
     assert static["code_preserved"] == pytest.approx(2 / 3)
     assert static["google_style"] == pytest.approx(2 / 3)
     assert (static["parameter_recall"], static["exception_coverage"]) == (0, 0)
-    assert static["returns_correct"] == 0.5
+    assert static["returns_correct"] == static["returns_strict"] == 0.5
     assert summary["reference"]["rouge_l"] == 0.5
     # Only docstrings that exist have a length or a format.
     assert summary["average_words"] == 1.5
@@ -401,7 +402,7 @@ def test_tables_show_how_many_items_were_scored(database, components):
     tables = format_tables(summarize_by_repository(scored))
 
     assert "| demo | 3 | 100.0% | 100.0% | 100.0% |" in tables
-    assert "| 1.000 (2) | 100.0% (1) | 100.0% (2) |" in tables
+    assert "| 1.000 (2) | 100.0% (1) | 100.0% (2) | 100.0% |" in tables
     assert "Secret" not in tables
 
 

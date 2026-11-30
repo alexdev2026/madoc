@@ -167,6 +167,26 @@ def test_parameters():
     assert result.parameters.f1 == 2 * 3 / (2 * 3 + 1 + 2)
 
 
+def test_headings_and_none_are_not_made_up_parameters():
+    docstring = """\
+        Do it.
+
+        Args:
+            x: A value.
+            None: Nothing else.
+            Raises:
+                ValueError: If it fails.
+            made_up: Not a parameter.
+        """
+
+    result = check("def f(x): ...", docstring)
+    assert result.parameters == Counts(correct=1, wrong=1)
+
+    # It can still be the name of a real parameter.
+    result = check("def f(x, Raises): ...", docstring)
+    assert result.parameters == Counts(correct=2, wrong=1)
+
+
 def test_receivers_are_not_parameters():
     code = "class A:\n    def f(self, x): ..."
 
@@ -253,3 +273,82 @@ def test_return_and_yield_sections(code, with_returns, with_yields, with_neither
     assert check(code, RETURNS).returns_correct is with_returns
     assert check(code, YIELDS).returns_correct is with_yields
     assert check(code, "Do it.").returns_correct is with_neither
+
+    # The rules are the same for these docstrings.
+    for docstring in (RETURNS, YIELDS, "Do it."):
+        result = check(code, docstring)
+        assert result.returns_strict is result.returns_correct
+
+
+@pytest.mark.parametrize(
+    ("code", "summary", "expected"),
+    [
+        ("def f(): return 1", "Return a value.", True),
+        ("def f(): return 1", "Returns a value.", True),
+        ("def f(): return 1", "returns a value.", True),
+        ("def f(): yield 1", "Yield values.", True),
+        ("def f(): yield 1", "Yields values.", True),
+        # Using the wrong word, or another word that starts the same way.
+        ("def f(): return 1", "Yields a value.", False),
+        ("def f(): yield 1", "Returns values.", False),
+        ("def f(): return 1", "Returning a value.", False),
+        ("def f(): return 1", "Get and return a value.", False),
+    ],
+)
+def test_summary_can_replace_a_section(code, summary, expected):
+    result = check(code, summary)
+
+    assert result.returns_correct is expected
+    assert result.returns_strict is False
+
+
+def test_summary_does_not_excuse_a_wrong_section():
+    for code, docstring in (
+        ("def f(): return 1", "Returns a value.\n\nYields:\n    A value."),
+        ("def f(): yield 1", "Yields values.\n\nReturns:\n    A value."),
+        ("def f(): pass", "Returns it.\n\nReturns:\n    A value."),
+    ):
+        assert check(code, docstring).returns_correct is False
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "Returns:\n    None",
+        "Returns:\n    `None`",
+        "Returns: None",
+        "Returns:\n    None: This only prints a message.",
+        "Returns:\n    None. The result is saved to a file.",
+        "Returns:\n    None after it has stopped.",
+    ],
+)
+def test_section_can_say_that_nothing_is_returned(section):
+    for code in ("def f(): pass", "def f() -> None: ..."):
+        result = check(code, f"Do it.\n\n{section}")
+        assert result.returns_correct is True
+        assert result.returns_strict is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The created node.",
+        "str: The text.",
+        "NoneType: Nothing.",
+        "None or str: The text.",
+        "`None` or a string.",
+        "None, or a string.",
+        "None | str: The text.",
+        "None if it fails, otherwise the text.",
+    ],
+)
+def test_section_cannot_claim_a_value_that_is_not_returned(text):
+    result = check("def f(): pass", f"Do it.\n\nReturns:\n    {text}")
+
+    assert result.returns_correct is False
+
+
+def test_yields_none_is_not_accepted():
+    result = check("def f(): pass", "Do it.\n\nYields:\n    None")
+
+    assert result.returns_correct is False

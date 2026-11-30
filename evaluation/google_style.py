@@ -53,7 +53,11 @@ CONVERSATION = re.compile(
 class Section:
     name: str
     names: list[str] = field(default_factory=list)  # Only for NAMED_SECTIONS.
-    has_content: bool = False
+    first_line: str = ""  # Can be beside the heading, as in "Returns: None".
+
+    @property
+    def has_content(self) -> bool:
+        return bool(self.first_line)
 
 
 @dataclass
@@ -65,6 +69,17 @@ class ParsedDocstring:
 
     def has_section(self, name: str) -> bool:
         return any(item.name == name and item.has_content for item in self.sections)
+
+    def first_line_of(self, section: str) -> str:
+        """Return the first line of the first section of this kind with any text."""
+        return next(
+            (
+                item.first_line
+                for item in self.sections
+                if item.name == section and item.has_content
+            ),
+            "",
+        )
 
     def names_in(self, section: str) -> list[str]:
         """Return the names documented in every section of this kind."""
@@ -89,7 +104,7 @@ def parse_docstring(text: str) -> ParsedDocstring:
         heading = _read_heading(line)
         if heading is not None:
             name, written, content = heading
-            section = Section(name, has_content=bool(content))
+            section = Section(name, first_line=content or "")
             sections.append(section)
             entry_indent = None
             if written != name and written not in OTHER_CORRECT_NAMES:
@@ -106,11 +121,11 @@ def parse_docstring(text: str) -> ParsedDocstring:
         if indent == 0:
             if section.has_content and not lines[number - 1].strip():
                 # Normal text after a section. It does not belong to one.
-                sections.append(Section("Text", has_content=True))
+                sections.append(Section("Text", first_line=stripped))
                 continue
             if section.name != "Text":
                 problems.append("section_not_indented")
-        section.has_content = True
+        section.first_line = section.first_line or stripped
 
         if section.name not in NAMED_SECTIONS:
             continue
