@@ -1,3 +1,4 @@
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -21,6 +22,7 @@ from preprocessing.discovery import discover_repository
 from preprocessing.pipeline import process_repository
 from storage.database import Database, DatabaseError
 from writer.messages import create_messages
+from writer.prompt import SYSTEM_PROMPT
 
 SETTINGS = ModelSettings("test-model")
 SOURCE = '''\
@@ -178,6 +180,14 @@ def test_prompts_are_different_and_have_the_same_output_rules():
     assert len(set(PROMPTS.values())) == 6
     for prompt in PROMPTS.values():
         assert "Reply with only the text of the docstring." in prompt
+
+
+def test_fixed_prompt_has_not_changed():
+    """Results from different prompts cannot be compared."""
+    digest = hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()
+
+    assert SYSTEM_PROMPT == PROMPTS["minimal"]
+    assert digest == "73efc88f7b81fd800cea40343674039f0945b4c750935db8f61d8582120e8ca9"
 
 
 def test_prompt_examples_follow_our_own_rules():

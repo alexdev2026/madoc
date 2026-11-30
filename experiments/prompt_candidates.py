@@ -3,6 +3,8 @@
 Each of the first five adds to an earlier one, to show what each addition
 changes. "minimal" scored best, but it guessed some types and behavior, and did
 not explain <context>. "grounded" was then written to fix only those problems.
+It stopped the model guessing types, but left out much more of what the code
+shows, so "minimal" was chosen. It is copied to writer/prompt.py.
 """
 
 TASK = "You write docstrings for Python code."
