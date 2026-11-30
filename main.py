@@ -1,42 +1,88 @@
 import argparse
 import sys
+from collections import Counter
 
 from config.paths import PROCESSED_DIR, REPOSITORIES_DIR
 from preprocessing.discovery import discover_repository
-from preprocessing.pipeline import process_files
+from preprocessing.metadata import ResolutionStatus
+from preprocessing.pipeline import (
+    ProcessedRepository,
+    process_repository,
+    save_results,
+)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="madoc")
     commands = parser.add_subparsers(dest="command", required=True)
     preprocess = commands.add_parser(
-        "preprocess", help="clean Python files and extract their metadata"
+        "preprocess",
+        help="clean Python files, extract their metadata and resolve their imports",
     )
     preprocess.add_argument("repository", help="name of a folder in data/repositories")
     preprocess.add_argument(
-        "--file", help="process only this file, given by its path in the repository"
+        "--file",
+        help=(
+            "save only this file and the files it depends on, "
+            "given by its path in the repository"
+        ),
     )
     args = parser.parse_args()
 
     try:
         repository = discover_repository(REPOSITORIES_DIR / args.repository)
-        files = [repository.get_file(args.file)] if args.file else repository.files
+        target = repository.get_file(args.file) if args.file else None
     except (FileNotFoundError, NotADirectoryError) as error:
         parser.error(str(error))
 
+    results = process_repository(repository)
+    if target is not None:
+        results = results.select(target)
     output_dir = PROCESSED_DIR / repository.repository_id
-    report = process_files(files, output_dir)
+    save_results(results, output_dir)
 
-    processed = report.processed.values()
-    components = [item for file in processed for item in file.components]
-    documented = sum(item.docstring is not None for item in components)
-    imports = sum(len(file.imports) for file in processed)
-    print(f"Processed {len(processed)} of {len(files)} files into {output_dir}")
+    print(f"Saved {len(results.files)} files to {output_dir}")
+    if target is not None:
+        for file_id in results.files:
+            print(f"  {file_id}")
+    _print_summary(results)
+    return 1 if results.failures else 0
+
+
+def _print_summary(results: ProcessedRepository) -> None:
+    files = [file.metadata for file in results.files.values()]
+    components = [component for file in files for component in file.components]
+    documented = sum(component.docstring is not None for component in components)
+    dependencies = sum(len(file.dependencies) for file in files)
     print(f"Found {len(components)} components ({documented} with docstrings)")
-    print(f"Found {imports} imports")
-    for file_id, reason in report.failures.items():
+    print(f"Found {dependencies} dependencies between files")
+
+    statuses: Counter[ResolutionStatus] = Counter()
+    problems = []
+    for file in files:
+        for imported in file.imports:
+            resolution = imported.resolution
+            if resolution is None:
+                continue
+            statuses[resolution.status] += 1
+            if resolution.status in (
+                ResolutionStatus.AMBIGUOUS,
+                ResolutionStatus.UNRESOLVED,
+            ):
+                line = imported.lines.original_start
+                problems.append(
+                    f"{resolution.status.capitalize()} import: "
+                    f"{file.file_id}:{line}: {resolution.reason}"
+                )
+
+    counts = [f"{statuses[s]} {s.replace('_', ' ')}" for s in ResolutionStatus]
+    print(f"Found {statuses.total()} imports: {', '.join(counts)}")
+    for problem in problems:
+        print(problem)
+    for warning in results.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
+    for file_id, reason in results.failures.items():
         print(f"Failed: {file_id}: {reason}", file=sys.stderr)
-    return 1 if report.failures else 0
 
 
 if __name__ == "__main__":

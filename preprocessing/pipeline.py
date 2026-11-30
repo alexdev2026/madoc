@@ -1,7 +1,7 @@
 """Run the preprocessing steps on a whole repository or on a single file.
 
-Cleaning and parsing are included so far. Import resolution and storage will be
-added here as they are built.
+Files are cleaned and parsed, then their imports are resolved. Storing the
+results in a database will be added here once it is built.
 """
 
 import json
@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from preprocessing.cleaner import clean_source, encode_cleaned
-from preprocessing.discovery import SourceFile
+from preprocessing.discovery import Repository, SourceFile
+from preprocessing.import_resolver import find_all_dependencies, resolve_imports
+from preprocessing.libraries import find_libraries
 from preprocessing.metadata import FileMetadata
 from preprocessing.parser import parse_file
 from preprocessing.source import SourceError, read_source
@@ -23,13 +25,42 @@ class ProcessedFile:
 
 
 @dataclass(frozen=True)
-class ProcessingReport:
-    processed: dict[str, FileMetadata]  # By file ID.
+class ProcessedRepository:
+    repository: Repository
+    files: dict[str, ProcessedFile]  # By file ID.
     failures: dict[str, str]  # Reason for each failure, by file ID.
+    warnings: list[str]  # Problems that can make import resolution less accurate.
+
+    def select(self, target: SourceFile) -> "ProcessedRepository":
+        """Keep only a file and its direct and indirect dependencies.
+
+        Failures are kept if they affect these files. That includes files that
+        they import but that could not be processed.
+        """
+        if target.file_id not in self.files:
+            file_ids = []
+            related = {target.file_id}
+        else:
+            metadata = {key: file.metadata for key, file in self.files.items()}
+            dependencies = find_all_dependencies(target.file_id, metadata)
+            file_ids = [target.file_id, *dependencies]
+            related = {
+                candidate
+                for file_id in file_ids
+                for imported in metadata[file_id].imports
+                if imported.resolution is not None
+                for candidate in imported.resolution.candidates
+            }
+        return ProcessedRepository(
+            repository=self.repository,
+            files={file_id: self.files[file_id] for file_id in file_ids},
+            failures={k: v for k, v in self.failures.items() if k in related},
+            warnings=self.warnings,
+        )
 
 
 def process_file(file: SourceFile) -> ProcessedFile:
-    """Clean and parse one file without saving anything."""
+    """Clean and parse one file, without resolving its imports."""
     source = read_source(file.path)
     cleaned = clean_source(source.text)
     return ProcessedFile(
@@ -38,34 +69,62 @@ def process_file(file: SourceFile) -> ProcessedFile:
     )
 
 
-def process_files(files: Iterable[SourceFile], output_dir: Path) -> ProcessingReport:
-    """Process files and save the results, keeping their folder structure.
+def process_repository(repository: Repository) -> ProcessedRepository:
+    """Clean, parse and resolve every file, without saving anything.
 
-    Cleaned files go in `output_dir/cleaned` and metadata in
-    `output_dir/metadata`. One bad file does not stop the others. Pass
-    `repository.files` for a whole repository, or only the files you need.
+    This is also the first step for a single file, because its imports can lead
+    anywhere in the repository. Use `select` on the result to choose a file.
+    One bad file does not stop the others.
     """
-    processed = {}
+    files = {}
     failures = {}
-    for file in files:
-        cleaned_path = output_dir / "cleaned" / file.relative_path
-        metadata_path = output_dir / "metadata" / f"{file.relative_path}.json"
+    for file in repository.files:
         try:
-            result = process_file(file)
+            files[file.file_id] = process_file(file)
         except SourceError as error:
             failures[file.file_id] = str(error)
-            # Do not leave older results that look up to date.
-            cleaned_path.unlink(missing_ok=True)
-            metadata_path.unlink(missing_ok=True)
-            continue
 
+    libraries = find_libraries(repository)
+    metadata = {file_id: file.metadata for file_id, file in files.items()}
+    resolve_imports(repository, metadata, libraries)
+    return ProcessedRepository(repository, files, failures, libraries.warnings)
+
+
+def save_results(results: ProcessedRepository, output_dir: Path) -> None:
+    """Save cleaned files and metadata, keeping the repository's structure.
+
+    Cleaned files go in `output_dir/cleaned` and metadata in
+    `output_dir/metadata`.
+    """
+    for file in _files_with_ids(results.repository, results.failures):
+        # Do not leave older results that look up to date.
+        for path in _output_paths(file, output_dir):
+            path.unlink(missing_ok=True)
+
+    for file in _files_with_ids(results.repository, results.files):
+        result = results.files[file.file_id]
         metadata = json.dumps(result.metadata.to_dict(), indent=2, ensure_ascii=False)
+        # Strings in source code can contain characters UTF-8 cannot store.
+        metadata_bytes = metadata.encode("utf-8", errors="backslashreplace")
+
+        cleaned_path, metadata_path = _output_paths(file, output_dir)
         for path, data in [
             (cleaned_path, result.cleaned),
-            # Strings in source code can contain characters UTF-8 cannot store.
-            (metadata_path, metadata.encode("utf-8", errors="backslashreplace")),
+            (metadata_path, metadata_bytes),
         ]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        processed[file.file_id] = result.metadata
-    return ProcessingReport(processed, failures)
+
+
+def _files_with_ids(
+    repository: Repository, file_ids: Iterable[str]
+) -> list[SourceFile]:
+    wanted = set(file_ids)
+    return [file for file in repository.files if file.file_id in wanted]
+
+
+def _output_paths(file: SourceFile, output_dir: Path) -> tuple[Path, Path]:
+    return (
+        output_dir / "cleaned" / file.relative_path,
+        output_dir / "metadata" / f"{file.relative_path}.json",
+    )

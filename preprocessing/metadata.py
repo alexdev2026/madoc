@@ -1,7 +1,9 @@
 """The facts recorded about each Python file.
 
-Everything here comes directly from the source. Types, defaults, values and
-decorators are stored as code in text form.
+The parser fills in everything that comes from the file itself. Types,
+defaults, values and decorators are stored as code in text form. The import
+resolver then adds what depends on other files: Import.resolution,
+Reference.targets and FileMetadata.dependencies.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -27,6 +29,61 @@ class ParameterKind(StrEnum):
     VAR_POSITIONAL = "var_positional"  # *args
     KEYWORD_ONLY = "keyword_only"
     VAR_KEYWORD = "var_keyword"  # **kwargs
+
+
+class ResolutionStatus(StrEnum):
+    INTERNAL = "internal"  # Found in the repository.
+    STANDARD_LIBRARY = "standard_library"
+    THIRD_PARTY = "third_party"
+    NATIVE = "native"  # Written in another language, such as C.
+    AMBIGUOUS = "ambiguous"  # Several files match equally well.
+    UNRESOLVED = "unresolved"  # Should be in the repository, but was not found.
+
+
+class TargetKind(StrEnum):
+    PACKAGE = "package"  # A folder.
+    MODULE = "module"
+    CLASS = "class"
+    FUNCTION = "function"
+    METHOD = "method"
+    VARIABLE = "variable"
+    UNKNOWN = "unknown"  # In this file, but probably created at runtime.
+
+
+@dataclass(kw_only=True)
+class Target:
+    """Something in the repository that an import or reference refers to."""
+
+    kind: TargetKind
+    path: str  # The file or folder, relative to the repository.
+    file_id: str | None  # None for a package without an __init__.py.
+    component_id: str | None  # For classes, functions and methods.
+    name: str | None  # None for packages and modules.
+    # IDs of the files that import this and pass it on, such as an __init__.py,
+    # starting with the one the code imports from.
+    reexported_by: list[str]
+
+
+@dataclass(kw_only=True)
+class Resolution:
+    status: ResolutionStatus
+    reason: str
+    # Empty unless the status is internal. There can be several if the code
+    # chooses between them, as in try/except.
+    targets: list[Target]
+    # Files that might be meant, but that do not count as dependencies.
+    candidates: list[str]
+
+
+@dataclass(kw_only=True)
+class Dependency:
+    """Another file in the repository that this file relies on."""
+
+    file_id: str
+    # True if every import that leads to the file is under TYPE_CHECKING.
+    type_checking_only: bool
+    # True if every import that leads to the file is inside a function.
+    in_function_only: bool
 
 
 @dataclass(kw_only=True)
@@ -55,6 +112,7 @@ class Import:
     in_try: bool
     in_condition: bool  # In any other `if`, or in a `match`.
     lines: Lines
+    resolution: Resolution | None = None
 
 
 @dataclass(kw_only=True)
@@ -75,6 +133,9 @@ class Reference:
     is_call: bool
     original_line: int
     cleaned_line: int
+    # What the name refers to in the repository. Empty for names from
+    # libraries, and for those starting with `self`, `cls` or `super()`.
+    targets: list[Target] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)
@@ -178,6 +239,14 @@ class FileMetadata:
     variables: list[Variable]
     components: list[ClassComponent | FunctionComponent]  # In source order.
     references: list[Reference]  # Names used outside any component.
+    dependencies: list[Dependency] = field(default_factory=list)
+
+    def all_references(self) -> list[Reference]:
+        """Return the references of the file and all of its components."""
+        references = list(self.references)
+        for component in self.components:
+            references.extend(component.references)
+        return references
 
     def to_dict(self) -> dict[str, Any]:
         """Return the metadata in a form that can be saved as JSON."""
