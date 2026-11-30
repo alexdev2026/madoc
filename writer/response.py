@@ -6,6 +6,12 @@ import re
 
 # The whole response in a code block, with or without a language name.
 CODE_BLOCK = re.compile(r"```[a-zA-Z]*\n(.*?)\n?```", re.DOTALL)
+# The start of a class or function, after any decorators. The rest of the code
+# may not be valid.
+DEFINITION = re.compile(
+    r"(?:@[\w.]+(?:\(.*\))?\s*\n\s*)*"
+    r"(?:(?:async\s+)?def\s+\w+\s*[\[(]|class\s+\w+\s*(?:[\[(].*[\])]\s*)?:)"
+)
 QUOTED = re.compile(r'[rRuU]?("""|\'\'\')(.*)\1', re.DOTALL)
 
 
@@ -23,7 +29,7 @@ def extract_docstring(response: str) -> str:
     text = response.strip()
     if block := CODE_BLOCK.fullmatch(text):
         text = block[1].strip()
-    if _has_definition(text):
+    if DEFINITION.match(text) or _has_definition(text):
         raise ResponseError("the response contains code instead of a docstring")
     if quoted := QUOTED.fullmatch(text):
         text = quoted[2]

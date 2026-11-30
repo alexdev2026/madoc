@@ -59,6 +59,21 @@ def test_examples_inside_a_docstring_are_kept():
     assert extract_docstring(text) == text
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Class A: stores a value.",
+        "class of values that can be stored.",
+        "Define a function.",
+        "def is a keyword.",
+        "@property values are cached.",
+        "Do it.\n\nExample:\n    class A:\n        pass",
+    ],
+)
+def test_sentences_are_not_mistaken_for_code(text):
+    assert extract_docstring(text) == text
+
+
 def test_other_mistakes_are_kept_for_the_evaluation():
     text = "Here is the docstring:\n\n**Do it.**"
 
@@ -67,7 +82,24 @@ def test_other_mistakes_are_kept_for_the_evaluation():
 
 @pytest.mark.parametrize(
     "response",
-    ["", "  \n", '""""""', "```\n\n```", "def f():\n    '''Do it.'''\n", "class A: ..."],
+    [
+        "",
+        "  \n",
+        '""""""',
+        "```\n\n```",
+        "def f():\n    '''Do it.'''\n",
+        "class A: ...",
+        # Methods are often indented, as they are in the class.
+        "    def f(self):\n        '''Do it.'''\n",
+        "    @property\n    def f(self):\n        '''Do it.'''\n        return 1\n",
+        "```python\n    @property\n    def f(self):\n        return 1\n```",
+        # Sometimes the first line is not indented, but the others are.
+        "@property\n    def f(self):\n        '''Do it.'''\n        return 1\n",
+        # The code does not have to be valid.
+        "class A(Base[str]):\n    Attributes:\n        x: A value.",
+        "@a.b(1)\n@c\n    async def f(\n        self,\n    ):\n    Do it.",
+        "def f(self) -> int:\nDo it.",
+    ],
 )
 def test_unusable_responses_are_errors(response):
     with pytest.raises(ResponseError):
