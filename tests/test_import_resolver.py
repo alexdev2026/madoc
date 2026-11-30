@@ -354,6 +354,71 @@ def test_scripts_inside_a_package_need_evidence(resolve):
     assert star.candidates == ["demo::app/settings.py"]
 
 
+@pytest.mark.parametrize("root", ["", "src/"])
+def test_folder_inside_a_package_does_not_hide_a_library(resolve, root):
+    # AutoGen has this layout: agents/ and tools/ have no __init__.py, and they
+    # contain packages named after the library that they use.
+    resolved = resolve(
+        {
+            f"{root}pkg/__init__.py": "",
+            f"{root}pkg/agents/azure/__init__.py": "from ._agent import Agent",
+            f"{root}pkg/agents/azure/_agent.py": (
+                "import azure.identity\nfrom azure.ai.models import Agent"
+            ),
+            f"{root}pkg/tools/azure/__init__.py": "",
+            f"{root}pkg/tools/azure/search.py": "from azure.search.models import Query",
+        }
+    )
+    agents = f"{root}pkg/agents/azure"
+
+    for path, name in [
+        (f"{agents}/__init__.py", "Agent"),
+        (f"{agents}/_agent.py", "azure.identity"),
+        (f"{agents}/_agent.py", "Agent"),
+        (f"{root}pkg/tools/azure/search.py", "Query"),
+    ]:
+        assert resolved.status(path, name) == ResolutionStatus.THIRD_PARTY
+        assert resolved.dependencies(path) == []
+
+
+@pytest.mark.parametrize("root", ["", "src/"])
+def test_folder_inside_a_package_needs_the_imported_name(resolve, root):
+    azure = f"{root}pkg/agents/azure"
+    resolved = resolve(
+        {
+            f"{root}pkg/__init__.py": "",
+            f"{azure}/__init__.py": "",
+            f"{azure}/core.py": "def local(): ...",
+            f"{azure}/library.py": "from azure.core import PipelineClient",
+            f"{azure}/script.py": "from azure.core import local",
+        }
+    )
+
+    # core.py does not define PipelineClient, so this must be the library.
+    assert resolved.status(f"{azure}/library.py", "PipelineClient") == (
+        ResolutionStatus.THIRD_PARTY
+    )
+    assert resolved.dependencies(f"{azure}/library.py") == []
+    # It does define local, which works when run from the agents folder.
+    assert resolved.dependencies(f"{azure}/script.py") == [f"{azure}/core.py"]
+
+
+def test_missing_module_in_an_undeclared_root_is_unresolved(resolve):
+    resolved = resolve(
+        {
+            "python/pkg/__init__.py": "",
+            "python/pkg/a.py": "import pkg.generated\nfrom pkg.b import created_later",
+            "python/pkg/b.py": "",
+        }
+    )
+
+    # python/ is not inside a package, so imports can start from it.
+    assert resolved.status("python/pkg/a.py", "pkg.generated") == (
+        ResolutionStatus.UNRESOLVED
+    )
+    assert resolved.dependencies("python/pkg/a.py") == ["python/pkg/b.py"]
+
+
 def test_package_can_import_from_itself(resolve):
     resolved = resolve(
         {

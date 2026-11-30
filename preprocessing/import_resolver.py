@@ -660,7 +660,11 @@ class _ImportResolver:
         for ancestor in ancestors:
             root = self.roots.get(ancestor)
             if root and RootKind.PACKAGE_PARENT in root.kinds:
-                add([ancestor], f"from {ancestor}, which contains a package")
+                add(
+                    [ancestor],
+                    f"from {ancestor}, which contains a package",
+                    is_weak=self._is_inside_package(ancestor),
+                )
 
         add(
             (root.path for root in self.roots.values() if root.is_declared),
@@ -680,6 +684,20 @@ class _ImportResolver:
             # This only works if the file is run as a script.
             add([folder], "in the same folder, if run as a script", is_weak=True)
         return steps
+
+    def _is_inside_package(self, folder: PurePosixPath) -> bool:
+        """Check whether a folder is part of a package above it.
+
+        If so, it is usually a package without an __init__.py, and not a place
+        that imports start from. Everything below src/ is part of a package.
+        """
+        for parent in folder.parents:
+            root = self.roots.get(parent)
+            if root and root.is_declared:
+                return RootKind.SRC in root.kinds
+            if parent / "__init__.py" in self.files:
+                return True
+        return False
 
     def _find_package_folders(self) -> set[PurePosixPath]:
         """Return the folders whose files are imported, rather than run."""
