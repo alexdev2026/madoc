@@ -1,0 +1,309 @@
+{
+  "file_graph": {
+    "itsdangerous::src/itsdangerous/_json.py": [],
+    "itsdangerous::src/itsdangerous/encoding.py": [
+      "itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "itsdangerous::src/itsdangerous/exc.py": [],
+    "itsdangerous::src/itsdangerous/serializer.py": [
+      "itsdangerous::src/itsdangerous/encoding.py",
+      "itsdangerous::src/itsdangerous/exc.py",
+      "itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "itsdangerous::src/itsdangerous/signer.py": [
+      "itsdangerous::src/itsdangerous/encoding.py",
+      "itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "itsdangerous::src/itsdangerous/timed.py": [
+      "itsdangerous::src/itsdangerous/encoding.py",
+      "itsdangerous::src/itsdangerous/exc.py",
+      "itsdangerous::src/itsdangerous/serializer.py",
+      "itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "itsdangerous::src/itsdangerous/url_safe.py": [
+      "itsdangerous::src/itsdangerous/_json.py",
+      "itsdangerous::src/itsdangerous/encoding.py",
+      "itsdangerous::src/itsdangerous/exc.py",
+      "itsdangerous::src/itsdangerous/serializer.py",
+      "itsdangerous::src/itsdangerous/timed.py"
+    ]
+  },
+  "groups": [
+    [
+      "itsdangerous::src/itsdangerous/_json.py"
+    ],
+    [
+      "itsdangerous::src/itsdangerous/exc.py"
+    ],
+    [
+      "itsdangerous::src/itsdangerous/encoding.py"
+    ],
+    [
+      "itsdangerous::src/itsdangerous/signer.py"
+    ],
+    [
+      "itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    [
+      "itsdangerous::src/itsdangerous/timed.py"
+    ],
+    [
+      "itsdangerous::src/itsdangerous/url_safe.py"
+    ]
+  ],
+  "index_hash": "24f581187c8118e22f35beaf483c01640411773a1db4c76c8756aea9b2bcfd70",
+  "n_components": 72,
+  "n_eligible": 72,
+  "n_with_reference": 48,
+  "passthrough": [
+    "itsdangerous::src/itsdangerous/__init__.py"
+  ],
+  "source": "itsdangerous @ 672971d, src/ only, stub preprocessor",
+  "worker_deps": {
+    "worker:itsdangerous::src/itsdangerous/_json.py": [],
+    "worker:itsdangerous::src/itsdangerous/encoding.py": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "worker:itsdangerous::src/itsdangerous/exc.py": [],
+    "worker:itsdangerous::src/itsdangerous/serializer.py": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py",
+      "worker:itsdangerous::src/itsdangerous/exc.py",
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "worker:itsdangerous::src/itsdangerous/signer.py": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py",
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "worker:itsdangerous::src/itsdangerous/timed.py": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py",
+      "worker:itsdangerous::src/itsdangerous/exc.py",
+      "worker:itsdangerous::src/itsdangerous/serializer.py",
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "worker:itsdangerous::src/itsdangerous/url_safe.py": [
+      "worker:itsdangerous::src/itsdangerous/_json.py",
+      "worker:itsdangerous::src/itsdangerous/encoding.py",
+      "worker:itsdangerous::src/itsdangerous/exc.py",
+      "worker:itsdangerous::src/itsdangerous/serializer.py",
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ]
+  },
+  "writer_deps": {
+    "writer:itsdangerous::src/itsdangerous/_json.py::_CompactJSON": [
+      "worker:itsdangerous::src/itsdangerous/_json.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/_json.py::_CompactJSON.dumps": [
+      "worker:itsdangerous::src/itsdangerous/_json.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/_json.py::_CompactJSON.loads": [
+      "worker:itsdangerous::src/itsdangerous/_json.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/encoding.py::base64_decode": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/encoding.py::base64_encode": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/encoding.py::bytes_to_int": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/encoding.py::int_to_bytes": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/encoding.py::want_bytes": [
+      "worker:itsdangerous::src/itsdangerous/encoding.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadData": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadData.__init__": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadData.__str__": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadHeader": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadHeader.__init__": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadPayload": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadPayload.__init__": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadSignature": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadSignature.__init__": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadTimeSignature": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::BadTimeSignature.__init__": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/exc.py::SignatureExpired": [
+      "worker:itsdangerous::src/itsdangerous/exc.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.__init__": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer._loads_unsafe_impl": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.dump": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.dump_payload": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.dumps": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.iter_unsigners": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.load": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.load_payload": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.load_unsafe": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.loads": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.loads_unsafe": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.make_signer": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::Serializer.secret_key": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::_PDataSerializer": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::_PDataSerializer.dumps": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::_PDataSerializer.loads": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/serializer.py::is_text_serializer": [
+      "worker:itsdangerous::src/itsdangerous/serializer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::HMACAlgorithm": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::HMACAlgorithm.__init__": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::HMACAlgorithm.get_signature": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::NoneAlgorithm": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::NoneAlgorithm.get_signature": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.__init__": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.derive_key": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.get_signature": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.secret_key": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.sign": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.unsign": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.validate": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::Signer.verify_signature": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::SigningAlgorithm": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::SigningAlgorithm.get_signature": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::SigningAlgorithm.verify_signature": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::_lazy_sha1": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/signer.py::_make_keys_list": [
+      "worker:itsdangerous::src/itsdangerous/signer.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimedSerializer": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimedSerializer.iter_unsigners": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimedSerializer.loads": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimedSerializer.loads_unsafe": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimestampSigner": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimestampSigner.get_timestamp": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimestampSigner.sign": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimestampSigner.timestamp_to_datetime": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimestampSigner.unsign": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/timed.py::TimestampSigner.validate": [
+      "worker:itsdangerous::src/itsdangerous/timed.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/url_safe.py::URLSafeSerializer": [
+      "worker:itsdangerous::src/itsdangerous/url_safe.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/url_safe.py::URLSafeSerializerMixin": [
+      "worker:itsdangerous::src/itsdangerous/url_safe.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/url_safe.py::URLSafeSerializerMixin.dump_payload": [
+      "worker:itsdangerous::src/itsdangerous/url_safe.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/url_safe.py::URLSafeSerializerMixin.load_payload": [
+      "worker:itsdangerous::src/itsdangerous/url_safe.py"
+    ],
+    "writer:itsdangerous::src/itsdangerous/url_safe.py::URLSafeTimedSerializer": [
+      "worker:itsdangerous::src/itsdangerous/url_safe.py"
+    ]
+  }
+}
