@@ -1,0 +1,345 @@
+import threading
+from pathlib import Path
+
+import pytest
+
+from evaluation.report import score_docstring, summarize, summarize_by_repository
+from evaluation.reference_metrics import ReferenceScores
+from experiments import generation, targets
+from experiments.baseline_1 import run_baseline_1, score_run
+from experiments.prompt_candidates import EXAMPLES, PROMPTS
+from experiments.targets import find_documented, get_evaluation, is_english
+from llm.client import (
+    ModelError,
+    ModelResponse,
+    ModelSettings,
+    ModelUnavailableError,
+)
+from preprocessing.discovery import discover_repository
+from preprocessing.pipeline import process_repository
+from storage.database import Database, DatabaseError
+from writer.messages import create_messages
+
+SETTINGS = ModelSettings("test-model")
+SOURCE = '''\
+def add(x, y):
+    """Secret: add two numbers together and give back the final result."""
+    if not x:
+        raise ValueError
+    return x + y
+
+
+class Empty:
+    """Secret class."""
+
+
+def chinese():
+    """返回值"""
+
+
+def undocumented(): ...
+
+
+def blank():
+    """ """
+'''
+GOOD = """\
+Add two numbers.
+
+Args:
+    x: The first number.
+    y: The second number.
+
+Returns:
+    The total.
+
+Raises:
+    ValueError: If x is zero."""
+
+
+class FakeClient:
+    """Replies with `replies[name]`, which can be text, a response or an error."""
+
+    def __init__(self, replies):
+        self.replies = replies
+        self.requests = []
+        self.lock = threading.Lock()
+
+    def get_model_details(self, model):
+        return {"id": model, "quantization": "4bit"}
+
+    def generate(self, messages, settings):
+        with self.lock:
+            self.requests.append(messages)
+        content = messages[1]["content"]
+        [reply] = [r for name, r in self.replies.items() if f"`{name}`" in content]
+        if isinstance(reply, Exception):
+            raise reply
+        if isinstance(reply, str):
+            return ModelResponse(reply, "stop", 10, 5, 0, 0.1)
+        return reply
+
+
+@pytest.fixture
+def database(tmp_path):
+    root = tmp_path / "demo"
+    (root / "tests").mkdir(parents=True)
+    (root / "mod.py").write_text(SOURCE)
+    (root / "tests/test_mod.py").write_text('def test():\n    """Test."""\n')
+    with Database(tmp_path / "madoc.db") as database:
+        database.save(process_repository(discover_repository(root)))
+        yield database
+
+
+@pytest.fixture
+def components(database):
+    return find_documented(database, "demo")
+
+
+@pytest.fixture(autouse=True)
+def no_wordnet(monkeypatch):
+    """Use simple similarity scores, so that these tests do not need WordNet."""
+    monkeypatch.setattr(
+        "evaluation.report.compare_to_reference",
+        lambda generated, reference: ReferenceScores(*[float(bool(generated))] * 3),
+    )
+
+
+def run(database, components, client, run_id="run", prompt="Prompt"):
+    run_baseline_1(database, run_id, components, prompt, client, SETTINGS)
+    return database.get_docstrings(run_id)
+
+
+def replies(**changes):
+    return {"add": GOOD, "Empty": "Do nothing.", "chinese": "Return.", **changes}
+
+
+# Targets and messages
+
+
+def test_only_documented_source_components_are_used(components):
+    assert [item.name for item in components] == ["add", "Empty", "chinese"]
+    assert [is_english(item) for item in components] == [True, True, False]
+
+
+def test_evaluation_leaves_out_development_components(database, monkeypatch, tmp_path):
+    path = tmp_path / "development.json"
+    path.write_text('{"demo": ["demo::mod.py::add"]}')
+    monkeypatch.setattr(targets, "DEVELOPMENT_FILE", path)
+    monkeypatch.setattr(targets, "DATASET", ("demo",))
+
+    evaluation = get_evaluation(database)
+    development = targets.get_development(database)
+
+    assert [item.name for item in evaluation["demo"]] == ["Empty", "chinese"]
+    assert [item.name for item in development["demo"]] == ["add"]
+
+
+def test_saved_development_components():
+    saved = targets._load_development_ids()
+    ids = [item for items in saved.values() for item in items]
+
+    assert set(saved) == {*targets.DATASET, targets.DEVELOPMENT_REPOSITORY}
+    assert len(ids) == len(set(ids)) == 98
+    for repository_id, items in saved.items():
+        assert all(item.startswith(f"{repository_id}::") for item in items)
+
+
+def test_baseline_1_only_sends_the_component_itself(database, components):
+    client = FakeClient(replies())
+    run(database, components, client)
+    sent = str(client.requests)
+
+    assert len(client.requests) == 3
+    assert "Secret" not in sent
+    assert "返回值" not in sent
+    assert "undocumented" not in sent
+    assert "<context>" not in sent
+    assert "demo" not in sent
+
+
+def test_context_is_added_without_changing_the_rest(components):
+    without = create_messages("Prompt", components[0], "code\n")
+    with_context = create_messages("Prompt", components[0], "code\n", "More.\n")
+
+    assert without[0] == with_context[0] == {"role": "system", "content": "Prompt"}
+    assert without[1]["content"] == (
+        "<target>\ncode\n</target>\n\n"
+        "Write the docstring for the function `add` in <target>."
+    )
+    assert with_context[1]["content"] == (
+        "<context>\nMore.\n</context>\n\n" + without[1]["content"]
+    )
+
+
+def test_prompts_are_different_and_have_the_same_output_rules():
+    assert len(set(PROMPTS.values())) == 5
+    for prompt in PROMPTS.values():
+        assert "Reply with only the text of the docstring." in prompt
+
+
+def test_prompt_examples_follow_our_own_rules():
+    from evaluation.static_checks import check_docstring
+    from preprocessing.cleaner import clean_source
+    from preprocessing.discovery import FileRole, SourceFile
+    from preprocessing.parser import parse_file
+
+    file = SourceFile(
+        "demo::a.py", "demo", Path("a.py"), Path("a.py"), FileRole.SOURCE,
+        False, None, None,
+    )  # fmt: skip
+    parts = EXAMPLES.split("<target>\n")[1:]
+    assert len(parts) == 3
+    for part in parts:
+        code, docstring = part.split("</target>\n\n")
+        component = parse_file(file, code, clean_source(code)).components[0]
+        result = check_docstring(docstring.strip(), component)
+
+        assert result.problems == ()
+        assert result.exceptions_found == result.exceptions_expected
+        assert result.returns_correct in (True, None)
+        if component.name == "load_scores":
+            assert result.parameters.f1 == 1
+
+
+# Generation
+
+
+def test_results_are_saved(database, components):
+    results = run(database, components, FakeClient(replies(Empty='"""Do nothing."""')))
+    empty = results["demo::mod.py::Empty"]
+
+    assert (empty.docstring, empty.response) == ("Do nothing.", '"""Do nothing."""')
+    assert (empty.input_tokens, empty.output_tokens) == (10, 5)
+    assert database.get_run_details("run")["system_prompt"] == "Prompt"
+    assert database.get_run_details("run")["model"]["quantization"] == "4bit"
+
+
+def test_finished_results_are_not_generated_again(database, components):
+    run(database, components, FakeClient(replies()))
+    client = FakeClient({})
+
+    assert len(run(database, components, client)) == 3
+    assert client.requests == []
+
+
+def test_only_missing_replies_are_tried_again(database, components):
+    unfinished = ModelResponse("Half of a", "length", 10, 1024, 0, 1)
+    results = run(
+        database,
+        components,
+        FakeClient(
+            replies(add=ModelError("timed out"), Empty=unfinished, chinese="")
+        ),
+    )
+    assert results["demo::mod.py::add"].error == "timed out"
+    assert results["demo::mod.py::Empty"].docstring is None
+    assert "length" in results["demo::mod.py::Empty"].error
+    assert results["demo::mod.py::Empty"].response == "Half of a"
+    assert "empty" in results["demo::mod.py::chinese"].error
+
+    client = FakeClient(replies())
+    results = run(database, components, client)
+
+    assert len(client.requests) == 1
+    assert results["demo::mod.py::add"].docstring == GOOD
+    assert results["demo::mod.py::Empty"].docstring is None
+
+
+def test_changed_input_is_generated_again(database, components, monkeypatch):
+    run(database, components, FakeClient(replies()))
+    monkeypatch.setattr(
+        "experiments.baseline_1.create_messages",
+        lambda *args: create_messages(*args, context="Different."),
+    )
+    client = FakeClient(replies())
+
+    run(database, components, client)
+
+    assert len(client.requests) == 3
+
+
+def test_run_stops_if_lm_studio_stops(database, components, monkeypatch):
+    monkeypatch.setattr(generation, "PARALLEL_REQUESTS", 1)
+    client = FakeClient(replies(Empty=ModelUnavailableError("stopped")))
+
+    with pytest.raises(ModelUnavailableError):
+        run(database, components, client)
+
+    # There is no error to save, so this is tried again when the run continues.
+    assert "demo::mod.py::Empty" not in database.get_docstrings("run")
+    assert len(run(database, components, FakeClient(replies()))) == 3
+
+
+def test_a_run_cannot_use_two_prompts(database, components):
+    run(database, components, FakeClient(replies()))
+
+    with pytest.raises(DatabaseError, match="different details"):
+        run(database, components, FakeClient(replies()), prompt="Another")
+
+
+# Scores
+
+
+def test_scores(database, components):
+    run(database, components, FakeClient(replies(Empty="**Bad**")))
+    summary = summarize(score_run(database, "run", {"demo": components})["demo"])
+    static = summary["static"]
+
+    assert summary["targets"] == 3
+    assert static["coverage"] == static["code_preserved"] == 1
+    assert static["google_style"] == pytest.approx(2 / 3)
+    assert static["format_problems"] == {
+        "summary_without_punctuation": 1,
+        "markdown": 1,
+    }
+    assert static["parameter_f1"] == static["exception_coverage"] == 1
+    assert (static["parameters_expected"], static["exceptions_expected"]) == (2, 1)
+    assert (static["returns_correct"], static["returns_checked"]) == (1, 2)
+    # The Chinese docstring is not compared, and one of the others is short.
+    assert summary["reference"]["compared"] == 2
+    assert summary["reference_10_words_or_more"]["compared"] == 1
+
+
+def test_missing_docstrings_count_as_failures(database, components):
+    run(database, components[1:], FakeClient(replies()))
+    summary = summarize(score_run(database, "run", {"demo": components})["demo"])
+    static = summary["static"]
+
+    assert static["coverage"] == pytest.approx(2 / 3)
+    assert static["code_preserved"] == pytest.approx(2 / 3)
+    assert static["google_style"] == pytest.approx(2 / 3)
+    assert (static["parameter_recall"], static["exception_coverage"]) == (0, 0)
+    assert static["returns_correct"] == 0.5
+    assert summary["reference"]["rouge_l"] == 0.5
+    # Only docstrings that exist have a length or a format.
+    assert summary["average_words"] == 1.5
+    assert static["format_problems"] == {}
+
+
+def test_docstring_that_cannot_be_added_is_not_preserved(database, components):
+    scored = score_docstring(components[0], "Do it.", "x = 1\n", compare=False)
+
+    assert not scored.code_preserved
+    assert scored.reference is None
+
+
+def test_summary_of_nothing():
+    summary = summarize([])
+
+    assert summary["targets"] == 0
+    assert summary["static"]["coverage"] is None
+    assert summary["static"]["parameter_f1"] is None
+    assert summary["reference"]["corpus_bleu_4"] is None
+
+
+def test_all_repositories_are_combined_by_component(database, components):
+    run(database, components, FakeClient(replies()))
+    scored = score_run(database, "run", {"a": components[:1], "b": components[1:]})
+    summaries = summarize_by_repository(scored)
+
+    assert {name: item["targets"] for name, item in summaries.items()} == {
+        "a": 1,
+        "b": 2,
+        "all": 3,
+    }
