@@ -32,18 +32,52 @@ marked "interrupted" if possible, and the exception propagates. Resume repairs i
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-from madoc.contracts.agents import Agents, Usage
+from madoc.contracts.agents import (
+    Agents,
+    ContextOverflowError,
+    FatalAgentError,
+    SemanticArtifact,
+    Usage,
+    WorkerRequest,
+    WriterRequest,
+)
 from madoc.contracts.repo import RepoIndex
 from madoc.contracts.store import ArtifactStore
-from madoc.contracts.tokens import TokenCounter
+from madoc.contracts.tokens import HeuristicTokenCounter, TokenCounter
+from madoc.orchestration.chunking import combine
 from madoc.orchestration.config import OrchestratorConfig
+from madoc.orchestration.context import (
+    PreparedContext,
+    prepare_context,
+    prepared_from_choice,
+    worker_candidates,
+    worker_targets,
+    writer_candidates,
+)
+from madoc.orchestration.core import OrchestratorCore, TaskStatus
+from madoc.orchestration.errors import ContextLimitReached
 from madoc.orchestration.journal import RunJournal
-from madoc.orchestration.policy import ContextPolicy, SchedulingPolicy
+from madoc.orchestration.plan import Plan, Task, TaskKind, build_plan
+from madoc.orchestration.policy import (
+    ContextPolicy,
+    DeterministicPolicy,
+    GuardedContextPolicy,
+    GuardedSchedulingPolicy,
+    SchedulingPolicy,
+)
+from madoc.orchestration.validation import validate_artifact, validate_docstring
+
+OVERFLOW_SHRINK = 0.75
+_OUTCOME = {TaskStatus.READY: "retry", TaskStatus.FAILED: "failed", TaskStatus.CONTEXT_LIMIT: "context_limit"}
 
 
 @dataclass(frozen=True)
@@ -96,4 +130,330 @@ def run(
       call ``core.reset_failed()``.
     * Run status at the end: "stopped" if the stop policy fired, else "finished".
     """
-    raise NotImplementedError
+    counter = counter or HeuristicTokenCounter()
+    plan = build_plan(index, config, counter)
+    journal = RunJournal(journal_path)
+    try:
+        if resume:
+            if not run_id:
+                raise ValueError("resume=True requires run_id")
+            journal.check_resumable(run_id, plan_hash=plan.plan_hash)
+            core = OrchestratorCore(plan, config, journal.load_task_states(run_id))
+            _repair(core, plan, store, journal, run_id)
+            if retry_failed:
+                core.reset_failed()
+            journal.set_run_status(run_id, "running")
+        else:
+            if run_id is None:
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+                run_id = f"{config.mode}-{index.content_hash()[:8]}-{stamp}"
+            journal.create_run(run_id, mode=config.mode, plan_hash=plan.plan_hash,
+                               index_hash=index.content_hash(), config_hash=config.config_hash())
+            core = OrchestratorCore(plan, config)
+        r = _Run(index, config, agents, store, journal, run_id, counter, plan, core,
+                 GuardedSchedulingPolicy(policy or DeterministicPolicy()),
+                 GuardedContextPolicy(context_policy, counter) if context_policy else None, sleep)
+        return r.execute()
+    finally:
+        journal.close()
+
+
+def _repair(core: OrchestratorCore, plan: Plan, store: ArtifactStore, journal: RunJournal, run_id: str) -> None:
+    """Resume consistency repair: re-run SUCCEEDED tasks whose output is gone."""
+    docs = journal.docstrings(run_id)
+    for tid in sorted(plan.tasks):
+        t = plan.tasks[tid]
+        if core.status(tid) is not TaskStatus.SUCCEEDED:
+            continue
+        if t.kind is TaskKind.WRITER:
+            lost = t.component_id not in docs
+        elif t.chunk is not None:
+            lost = journal.load_partial(run_id, tid) is None
+        else:
+            lost = store.get_artifact(t.file_id) is None  # type: ignore[arg-type]
+        if lost:
+            core.reset(tid)
+
+
+@dataclass
+class _Job:
+    task: Task
+    attempt: int
+    budget_factor: float = 1.0  # OVERFLOW_SHRINK once the task has overflowed
+    resubmit: bool = False  # same attempt re-sent after an overflow: no backoff
+
+
+@dataclass
+class _Outcome:
+    """What a pool callable hands back to the main thread (errors as data)."""
+
+    value: Any = None
+    prepared: PreparedContext | None = None
+    usage: Usage = field(default_factory=Usage)
+    error: Exception | None = None
+
+
+class _RunStoreView:
+    """Read-only store view for context selection: only artifacts whose artifact
+    task SUCCEEDED in THIS run are visible (the store may hold stale artifacts
+    from other runs; see docs/review_notes.md b2)."""
+
+    def __init__(self, store: ArtifactStore, visible: frozenset[str]) -> None:
+        self._store = store
+        self._visible = visible
+
+    def get_artifact(self, file_id: str) -> SemanticArtifact | None:
+        return self._store.get_artifact(file_id) if file_id in self._visible else None
+
+    def put_artifact(self, artifact: SemanticArtifact) -> None:
+        raise RuntimeError("context selection must not write to the store")
+
+
+class _Run:
+    def __init__(self, index: RepoIndex, config: OrchestratorConfig, agents: Agents, store: ArtifactStore,
+                 journal: RunJournal, run_id: str, counter: TokenCounter, plan: Plan, core: OrchestratorCore,
+                 scheduler: GuardedSchedulingPolicy, context_policy: GuardedContextPolicy | None,
+                 sleep: Callable[[float], None]) -> None:
+        self.index, self.config, self.agents, self.store = index, config, agents, store
+        self.journal, self.run_id, self.counter, self.plan, self.core = journal, run_id, counter, plan, core
+        self.scheduler, self.context_policy, self.sleep = scheduler, context_policy, sleep
+        self.shrunk: set[str] = set()  # tasks whose context was already shrunk after an overflow
+        self.artifact_tasks = {f: at for f in sorted(plan.file_graph)
+                               if (at := plan.artifact_task_for(f)) is not None}
+
+    # ------------------------------------------------------------------ main loop
+    def execute(self) -> RunSummary:
+        started = time.monotonic()
+        with self.journal.batch():
+            self._sync()
+        inflight: dict[Future[_Outcome], _Job] = {}
+        pool = ThreadPoolExecutor(max_workers=max(1, self.config.max_concurrency))
+        try:
+            while True:
+                self._run_combines()
+                slots = self.config.max_concurrency - len(inflight)
+                ready = [t for t in self.core.ready_tasks() if t.kind is not TaskKind.COMBINE]
+                if ready and slots > 0:
+                    for tid in self.scheduler.select(ready, slots, self.core):
+                        job = self._dispatch(self.plan.tasks[tid])
+                        if job is not None:
+                            inflight[self._submit(pool, job)] = job
+                    continue
+                if not inflight:
+                    break
+                done, _ = wait(inflight, return_when=FIRST_COMPLETED)
+                for fut in sorted(done, key=lambda f: inflight[f].task.task_id):  # stable handling order
+                    job = inflight.pop(fut)
+                    resubmit = self._handle(job, fut.result())  # re-raises BaseExceptions from the pool
+                    if resubmit is not None:
+                        inflight[self._submit(pool, resubmit)] = resubmit
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)  # abandon in-flight work; resume repairs it
+            self._mark_interrupted([j for j in inflight.values()])
+            raise
+        pool.shutdown(wait=True)
+        status = "stopped" if self.core.stopped else ("finished" if self.core.is_finished() else "interrupted")
+        self.journal.set_run_status(self.run_id, status)
+        return self._summary(time.monotonic() - started)
+
+    def _mark_interrupted(self, jobs: list[_Job]) -> None:
+        try:  # best effort: the journal itself may be what failed
+            with self.journal.batch():
+                for j in sorted(jobs, key=lambda j: j.task.task_id):
+                    self.journal.record_attempt(self.run_id, j.task.task_id, j.attempt, outcome="interrupted",
+                                                error=None, usage=Usage(), manifest=None)
+                self.journal.set_run_status(self.run_id, "interrupted")
+        except Exception:  # noqa: BLE001 - never mask the original BaseException
+            pass
+
+    def _sync(self) -> None:
+        """Journal every task state the core changed (call inside a batch)."""
+        for tid in self.core.take_changes():
+            self.journal.save_task_state(self.run_id, tid, self.core.state(tid))
+
+    def _visible_files(self) -> frozenset[str]:
+        return frozenset(f for f, at in self.artifact_tasks.items() if self.core.status(at) is TaskStatus.SUCCEEDED)
+
+    # ------------------------------------------------------------------ dispatch
+    def _dispatch(self, task: Task) -> _Job | None:
+        self.core.start(task.task_id)
+        attempt = self.core.state(task.task_id).attempts
+        if task.chunk is not None and task.chunk.oversized:
+            self._fail(task, attempt, ContextLimitReached(f"{task.task_id}: a single unit exceeds the source "
+                                                          "budget"), Usage(), None)
+            return None
+        with self.journal.batch():
+            self._sync()  # RUNNING is durable before the agent is called
+        return _Job(task, attempt, OVERFLOW_SHRINK if task.task_id in self.shrunk else 1.0)
+
+    def _submit(self, pool: ThreadPoolExecutor, job: _Job) -> Future[_Outcome]:
+        delay = 0.0
+        if job.attempt > 1 and not job.resubmit:
+            delay = self.config.retry_backoff_s * 2 ** (job.attempt - 2)
+        visible = self._visible_files()  # snapshot on the main thread
+        return pool.submit(self._call, job, visible, delay)
+
+    def _call(self, job: _Job, visible: frozenset[str], delay: float) -> _Outcome:
+        """Runs on a pool thread: backoff, context selection, policy, reducer, agent.
+        Exceptions are returned as data; BaseExceptions propagate."""
+        if delay > 0:
+            self.sleep(delay)
+        out = _Outcome()
+        t = job.task
+        try:
+            view = _RunStoreView(self.store, visible)
+            if t.kind is TaskKind.WRITER:
+                cands = writer_candidates(t.component_id, self.plan, self.index, view,  # type: ignore[arg-type]
+                                          self.config, self.counter)
+                budget = self.config.writer_input_budget
+            else:
+                cands = worker_candidates(t, self.plan, self.index, view)
+                budget = self.config.worker_input_budget
+            budget = int(budget * job.budget_factor)
+            if self.context_policy is not None:
+                choice = self.context_policy.select(t, cands.items, budget)
+                if choice is not None:
+                    out.prepared = prepared_from_choice(t.task_id, cands, choice, self.counter)
+            if out.prepared is None:
+                out.prepared = prepare_context(t.task_id, cands, budget, self.counter, self.agents.reducer,
+                                               allow_reduction=self.plan.mode == "madoc_d")
+            out.usage = out.prepared.usage
+            ctx, missing = out.prepared.items, out.prepared.manifest.missing_dependencies
+            if t.kind is TaskKind.WRITER:
+                comp = self.index.components[t.component_id]  # type: ignore[index]
+                result = self.agents.writer.write(WriterRequest(t.task_id, comp.component_id, comp, ctx, missing))
+            else:
+                targets = worker_targets(t, self.index)
+                result = self.agents.worker.analyze(WorkerRequest(
+                    t.task_id, t.file_id, targets, {c: self.index.components[c] for c in targets},  # type: ignore[arg-type]
+                    ctx, chunk=t.chunk, missing_dependencies=missing))
+            out.value = result.value
+            out.usage = out.usage + result.usage
+        except Exception as e:  # noqa: BLE001 - handled on the main thread
+            spent = getattr(e, "usage", None)
+            if isinstance(spent, Usage):
+                out.usage = out.usage + spent
+            out.error = e
+        return out
+
+    # ------------------------------------------------------------------ results
+    def _handle(self, job: _Job, out: _Outcome) -> _Job | None:
+        """Main thread: validate, persist, transition, journal. Returns a job to
+        resubmit (context overflow, first time) or None."""
+        t = job.task
+        manifest = out.prepared.manifest if out.prepared else None
+        err = out.error
+        if err is None:
+            try:
+                self._persist(job, out.value, manifest, out.usage)
+                return None
+            except Exception as e:  # noqa: BLE001 - invalid output or store failure fails the attempt
+                err = e
+        if isinstance(err, ContextOverflowError) and t.task_id not in self.shrunk:
+            self.shrunk.add(t.task_id)
+            self.journal.record_attempt(self.run_id, t.task_id, job.attempt, outcome="retry",
+                                        error=f"{type(err).__name__}: {err}", usage=out.usage, manifest=manifest)
+            return _Job(t, job.attempt, budget_factor=OVERFLOW_SHRINK, resubmit=True)  # same attempt number
+        self._fail(t, job.attempt, err, out.usage, manifest)
+        return None
+
+    def _persist(self, job: _Job, value: Any, manifest: Any, usage: Usage) -> None:
+        t = job.task
+        final = job.attempt >= self.config.max_attempts
+        if t.kind is TaskKind.WRITER:
+            doc = validate_docstring(value, t.component_id, self.config.max_docstring_chars)  # type: ignore[arg-type]
+            with self.journal.batch():
+                self.journal.save_docstring(self.run_id, t.component_id, doc.docstring)  # type: ignore[arg-type]
+                self._succeed(t, job.attempt, usage, manifest)
+            return
+        art = validate_artifact(value, t.file_id, worker_targets(t, self.index), final_attempt=final)  # type: ignore[arg-type]
+        if t.chunk is not None:
+            art = dataclasses.replace(art, partial=True, chunk_index=t.chunk.index)
+            with self.journal.batch():
+                self.journal.save_partial(self.run_id, t.task_id, art)
+                self._succeed(t, job.attempt, usage, manifest)
+        else:
+            art = dataclasses.replace(art, partial=False, chunk_index=None)
+            self.store.put_artifact(art)  # durable before the task is marked SUCCEEDED
+            with self.journal.batch():
+                self._succeed(t, job.attempt, usage, manifest)
+
+    def _succeed(self, t: Task, attempt: int, usage: Usage, manifest: Any) -> None:
+        self.journal.record_attempt(self.run_id, t.task_id, attempt, outcome="succeeded", error=None,
+                                    usage=usage, manifest=manifest)
+        self.core.succeed(t.task_id)
+        self._sync()
+
+    def _fail(self, t: Task, attempt: int, err: BaseException, usage: Usage, manifest: Any) -> None:
+        status = self.core.fail(t.task_id, err)
+        with self.journal.batch():
+            self.journal.record_attempt(self.run_id, t.task_id, attempt, outcome=_OUTCOME[status],
+                                        error=f"{type(err).__name__}: {err}", usage=usage, manifest=manifest)
+            self._sync()
+
+    def _run_combines(self) -> None:
+        """Run every READY combine task inline (deterministic, no LLM, no slot)."""
+        while combines := [t for t in self.core.ready_tasks() if t.kind is TaskKind.COMBINE]:
+            for t in combines:
+                self.core.start(t.task_id)
+                attempt = self.core.state(t.task_id).attempts
+                try:
+                    chunks = self.plan.chunk_tasks_for(t.file_id)  # type: ignore[arg-type]
+                    partials = [self.journal.load_partial(self.run_id, c.task_id)
+                                if self.core.status(c.task_id) is TaskStatus.SUCCEEDED else None for c in chunks]
+                    if all(p is None for p in partials):
+                        raise FatalAgentError(f"every chunk of {t.file_id} failed")
+                    expected = [c.component_id for c in self.index.components_in(t.file_id)]  # type: ignore[arg-type]
+                    res = combine(t.file_id, expected, partials)  # type: ignore[arg-type]
+                    self.store.put_artifact(res.artifact)
+                except Exception as e:  # noqa: BLE001
+                    self._fail(t, attempt, e, Usage(), None)
+                    continue
+                with self.journal.batch():
+                    self._succeed(t, attempt, Usage(), None)
+
+    # ------------------------------------------------------------------ summary
+    def _summary(self, wall: float) -> RunSummary:
+        core, plan = self.core, self.plan
+        attempts = self.journal.attempts(self.run_id)
+        usage = Usage()
+        last: dict[str, dict[str, Any]] = {}
+        for a in attempts:  # ordered by (task_id, attempt, insertion)
+            usage = usage + Usage(a["input_tokens"], a["output_tokens"], a["llm_calls"], a["latency_s"])
+            last[a["task_id"]] = a
+        final_manifests = {tid: a["manifest"] for tid, a in last.items() if a["manifest"]}
+
+        reuse: dict[str, int] = {f: 0 for f in self.artifact_tasks}
+        for tid in sorted(final_manifests):
+            own = plan.tasks[tid].file_id if tid in plan.tasks else None
+            used = set()
+            for kind, ref, _tier, _tokens in final_manifests[tid]["included"]:
+                if kind == "file_purpose":
+                    used.add(ref)
+                elif kind == "component_semantics" and ref in self.index.components:
+                    used.add(self.index.components[ref].file_id)
+            for f in sorted(used - {own}):
+                if f in reuse:
+                    reuse[f] += 1
+
+        counts = core.counts()
+        by_kind = {k.value: {s.value: 0 for s in TaskStatus} for k in TaskKind}
+        for tid, t in plan.tasks.items():
+            by_kind[t.kind.value][core.status(tid).value] += 1
+        fallbacks = self.scheduler.fallbacks + (self.context_policy.fallbacks if self.context_policy else 0)
+        return RunSummary(
+            run_id=self.run_id,
+            mode=plan.mode,
+            status_counts={s.value: n for s, n in counts.items()},
+            by_kind=by_kind,
+            usage=usage,
+            wall_time_s=wall,
+            retries=sum(max(0, core.state(t).attempts - 1) for t in plan.tasks),
+            reductions=sum(1 for m in final_manifests.values() if m["reduced"]),
+            context_limits=counts[TaskStatus.CONTEXT_LIMIT],
+            policy_fallbacks=fallbacks,
+            artifact_reuse=reuse if plan.mode == "madoc_d" else {},
+            finished=core.is_finished(),
+            stopped=core.stopped,
+        )
+
