@@ -165,6 +165,31 @@ def test_get_file_accepts_relative_and_absolute_paths(make_repository):
         repository.get_file("missing.py")
 
 
+def test_finds_dependency_files_and_native_code(make_repository):
+    repository = make_repository(
+        "pyproject.toml",
+        "requirements.txt",
+        "docs/requirements-docs.txt",
+        "requirements/dev.txt",
+        "notes.txt",
+        "pkg/fast.pyx",
+        "pkg/slow.cpython-314-darwin.so",
+        "pkg/data.json",
+        "node_modules/a.c",
+    )
+
+    assert [str(path) for path in repository.dependency_files] == [
+        "docs/requirements-docs.txt",
+        "pyproject.toml",
+        "requirements/dev.txt",
+        "requirements.txt",
+    ]
+    assert [str(path) for path in repository.native_files] == [
+        "pkg/fast.pyx",
+        "pkg/slow.cpython-314-darwin.so",
+    ]
+
+
 def test_missing_repository_is_an_error(tmp_path):
     with pytest.raises(NotADirectoryError):
         discover_repository(tmp_path / "missing")

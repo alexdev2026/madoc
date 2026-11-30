@@ -1,7 +1,8 @@
 """Find the Python files in a repository and describe where they sit in it.
 
 Nothing here reads file contents. Everything is derived from the folder
-structure, which is also what import resolution relies on later.
+structure, which import resolution relies on. That step also needs the paths
+of files that list libraries, and of code that may be a native module.
 """
 
 from dataclasses import dataclass
@@ -14,6 +15,9 @@ BUILD_DIRECTORIES = {"build", "dist"}
 TEST_DIRECTORIES = {"test", "tests"}
 DOCS_DIRECTORIES = {"doc", "docs"}
 SETUP_FILES = {"setup.py", "noxfile.py"}
+DEPENDENCY_FILES = {*PROJECT_FILES, "Pipfile", "environment.yml", "environment.yaml"}
+# Compiled modules, and the source code they are usually built from.
+NATIVE_SUFFIXES = {".so", ".pyd", ".pyx", ".c", ".cc", ".cpp", ".cxx"}
 
 
 class FileRole(StrEnum):
@@ -69,6 +73,9 @@ class Repository:
     root: Path
     files: tuple[SourceFile, ...]
     source_roots: tuple[SourceRoot, ...]
+    # These paths are relative to the repository.
+    dependency_files: tuple[PurePosixPath, ...]
+    native_files: tuple[PurePosixPath, ...]
 
     def get_file(self, path: str | Path) -> SourceFile:
         """Look up a file by its absolute path or its path in the repository."""
@@ -88,7 +95,8 @@ def discover_repository(root: str | Path) -> Repository:
     if not root.is_dir():
         raise NotADirectoryError(f"Repository folder not found: {root}")
 
-    paths, projects = _walk(root)
+    found = _walk(root)
+    paths, projects = found.python_files, found.projects
     packages = {path.parent for path in paths if path.name == "__init__.py"}
     roles = {path: _role(path, projects) for path in paths}
     roots = _source_roots(paths, projects, packages, roles)
@@ -116,6 +124,8 @@ def discover_repository(root: str | Path) -> Repository:
         source_roots=tuple(
             SourceRoot(path, frozenset(kinds)) for path, kinds in sorted(roots.items())
         ),
+        dependency_files=tuple(found.dependency_files),
+        native_files=tuple(found.native_files),
     )
 
 
@@ -133,8 +143,16 @@ def module_name_from_root(
     return ".".join(parts)
 
 
-def _walk(root: Path) -> tuple[list[PurePosixPath], set[PurePosixPath]]:
-    """Return the Python files and project folders, relative to the repository."""
+@dataclass(frozen=True)
+class _FoundPaths:
+    python_files: list[PurePosixPath]
+    dependency_files: list[PurePosixPath]
+    native_files: list[PurePosixPath]
+    projects: set[PurePosixPath]  # Folders.
+
+
+def _walk(root: Path) -> _FoundPaths:
+    """Return the relevant paths, relative to the repository."""
     paths = []
     projects = set()
     for folder, folder_names, file_names in root.walk():
@@ -154,9 +172,25 @@ def _walk(root: Path) -> tuple[list[PurePosixPath], set[PurePosixPath]]:
         paths.extend(
             relative / name
             for name in file_names
-            if name.endswith(".py") and not (folder / name).is_symlink()
+            if not (folder / name).is_symlink()
         )
-    return sorted(paths), projects
+
+    paths.sort()
+    return _FoundPaths(
+        python_files=[path for path in paths if path.name.endswith(".py")],
+        dependency_files=[path for path in paths if _lists_dependencies(path)],
+        native_files=[path for path in paths if path.suffix in NATIVE_SUFFIXES],
+        projects=projects,
+    )
+
+
+def _lists_dependencies(path: PurePosixPath) -> bool:
+    if path.name in DEPENDENCY_FILES:
+        return True
+    # Such as requirements-dev.txt or requirements/dev.txt.
+    return path.suffix == ".txt" and (
+        "requirements" in path.name or path.parent.name == "requirements"
+    )
 
 
 def _is_skipped(folder: Path, in_project_folder: bool) -> bool:
