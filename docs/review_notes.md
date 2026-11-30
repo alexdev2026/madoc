@@ -174,6 +174,31 @@ contradictions.
     neither do docstrings from deterministic agents. Only `max_concurrency=1` repeats the call
     order exactly. Say so in the scope doc.
 
+## Found during implementation
+
+- **[fixed]** A task whose context was shrunk after an overflow must keep the shrunk budget on
+  later attempts. Otherwise "once per task" doesn't hold: a transient error after the shrink would
+  give the next attempt the full budget again. The executor now remembers shrunk tasks, and only an
+  overflow *resubmission* skips the backoff sleep.
+- **[fixed]** The reducer's usage is attached to the `ContextLimitReached` it raises when its
+  output overshoots, so the tokens spent still reach the attempt row.
+
+## Status after implementation (phase 3)
+
+- Full suite: 155 passed, 8 runs in a row. The four concurrency-sensitive executor tests passed
+  30 runs in a row with no failures.
+- `python -I tests/fixtures/golden/make_golden.py` reproduces the golden file exactly: no
+  `git diff`.
+- Smoke run on itsdangerous, using `FakeAgentsBundle`, `max_concurrency=4` and a 5 ms delay:
+  - 7 workers and 72 writers, all succeeded; 79 LLM calls;
+  - retries, reductions, context limits and fallbacks all 0; peak concurrency 4;
+  - artifact reuse: `encoding` 25, `exc` 16, `serializer` 11, `signer` 9, `timed` 2, `_json` 1,
+    `url_safe` 0.
+- Fixed in the implementation: b2 (mitigated), b3, b4, b5, b6, b8, b9 (provisionally), b10, b11,
+  c2, c3.
+- Still open, for the team: b1, b2 (store keying), b4 (task-ID format), b7, b9 (confirm the
+  policy), b12, b13, b14, b15, b16, and c1, c4–c8.
+
 ## Deviations from the scope doc
 
 - `ContextManifest.reduced_from` was added (b8).
