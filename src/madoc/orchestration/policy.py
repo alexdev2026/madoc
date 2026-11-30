@@ -10,6 +10,7 @@ never stall or corrupt a run, and the fallback rate is itself a result.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -33,6 +34,9 @@ class SchedulingPolicy(Protocol):
 
 
 class ContextPolicy(Protocol):
+    """Called from executor pool THREADS (it may be a slow LLM call), possibly
+    concurrently for different tasks: implementations must be thread-safe."""
+
     name: str
 
     def select(self, task: Task, candidates: Sequence[ContextItem], budget_tokens: int) -> Sequence[ContextItem]:
@@ -45,21 +49,31 @@ class DeterministicPolicy:
 
     def select(self, ready: Sequence[Task], slots: int, view: StateView) -> Sequence[str]:
         """The first ``slots`` ready tasks, in priority order."""
-        raise NotImplementedError
+        return [t.task_id for t in ready[:max(0, slots)]]
 
 
 def is_valid_schedule(selection: Sequence[str], ready: Sequence[Task], slots: int) -> bool:
     """Valid iff: every id is in ``ready``, no duplicates, len <= slots, and
     non-empty whenever ``ready`` and ``slots`` are both non-empty (a policy may
     not idle the run)."""
-    raise NotImplementedError
+    ids = {t.task_id for t in ready}
+    sel = list(selection)
+    if len(sel) != len(set(sel)) or len(sel) > slots or not all(s in ids for s in sel):
+        return False
+    return bool(sel) or not (ready and slots > 0)
 
 
 def is_valid_context(choice: Sequence[ContextItem], candidates: Sequence[ContextItem],
                      budget_tokens: int, counter: TokenCounter) -> bool:
     """Valid iff: every chosen item equals some candidate, no duplicates, every
     tier-0 candidate is chosen, and the total token count fits the budget."""
-    raise NotImplementedError
+    chosen = list(choice)
+    cands = list(candidates)
+    if any(c not in cands for c in chosen) or len(chosen) != len(set(chosen)):
+        return False
+    if any(c.tier == 0 and c not in chosen for c in cands):
+        return False
+    return sum(counter.count(c.text) for c in chosen) <= budget_tokens
 
 
 class GuardedSchedulingPolicy:
@@ -67,14 +81,23 @@ class GuardedSchedulingPolicy:
     for that step and increments ``fallbacks``."""
 
     def __init__(self, primary: SchedulingPolicy) -> None:
-        raise NotImplementedError
+        self.primary = primary
+        self._fallback = DeterministicPolicy()
+        self._fallbacks = 0
 
     @property
     def fallbacks(self) -> int:
-        raise NotImplementedError
+        return self._fallbacks
 
     def select(self, ready: Sequence[Task], slots: int, view: StateView) -> list[str]:
-        raise NotImplementedError
+        try:
+            choice = list(self.primary.select(ready, slots, view))
+            if is_valid_schedule(choice, ready, slots):
+                return choice
+        except Exception:  # noqa: BLE001 - any policy bug falls back; BaseExceptions propagate
+            pass
+        self._fallbacks += 1
+        return list(self._fallback.select(ready, slots, view))
 
 
 class GuardedContextPolicy:
@@ -82,11 +105,23 @@ class GuardedContextPolicy:
     caller uses deterministic ``context.select``; increments ``fallbacks``."""
 
     def __init__(self, primary: ContextPolicy, counter: TokenCounter) -> None:
-        raise NotImplementedError
+        self.primary = primary
+        self._counter = counter
+        self._fallbacks = 0
+        self._lock = threading.Lock()  # select() runs on pool threads
 
     @property
     def fallbacks(self) -> int:
-        raise NotImplementedError
+        with self._lock:
+            return self._fallbacks
 
     def select(self, task: Task, candidates: Sequence[ContextItem], budget_tokens: int) -> list[ContextItem] | None:
-        raise NotImplementedError
+        try:
+            choice = list(self.primary.select(task, candidates, budget_tokens))
+            if is_valid_context(choice, candidates, budget_tokens, self._counter):
+                return choice
+        except Exception:  # noqa: BLE001 - any policy bug falls back; BaseExceptions propagate
+            pass
+        with self._lock:
+            self._fallbacks += 1
+        return None
