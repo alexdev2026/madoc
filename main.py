@@ -1,20 +1,20 @@
 import argparse
 import sys
 
-from config.paths import REPOSITORIES_DIR, cleaned_dir
+from config.paths import PROCESSED_DIR, REPOSITORIES_DIR
 from preprocessing.discovery import discover_repository
-from preprocessing.pipeline import clean_files
+from preprocessing.pipeline import process_files
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="madoc")
     commands = parser.add_subparsers(dest="command", required=True)
-    clean = commands.add_parser(
-        "clean", help="remove docstrings and blank lines from Python files"
+    preprocess = commands.add_parser(
+        "preprocess", help="clean Python files and extract their metadata"
     )
-    clean.add_argument("repository", help="name of a folder in data/repositories")
-    clean.add_argument(
-        "--file", help="clean only this file, given by its path in the repository"
+    preprocess.add_argument("repository", help="name of a folder in data/repositories")
+    preprocess.add_argument(
+        "--file", help="process only this file, given by its path in the repository"
     )
     args = parser.parse_args()
 
@@ -24,12 +24,16 @@ def main() -> int:
     except (FileNotFoundError, NotADirectoryError) as error:
         parser.error(str(error))
 
-    output_dir = cleaned_dir(repository.repository_id)
-    report = clean_files(files, output_dir)
+    output_dir = PROCESSED_DIR / repository.repository_id
+    report = process_files(files, output_dir)
 
-    docstrings = sum(len(result.docstrings) for result in report.cleaned.values())
-    print(f"Cleaned {len(report.cleaned)} of {len(files)} files into {output_dir}")
-    print(f"Removed {docstrings} docstrings")
+    processed = report.processed.values()
+    components = [item for file in processed for item in file.components]
+    documented = sum(item.docstring is not None for item in components)
+    imports = sum(len(file.imports) for file in processed)
+    print(f"Processed {len(processed)} of {len(files)} files into {output_dir}")
+    print(f"Found {len(components)} components ({documented} with docstrings)")
+    print(f"Found {imports} imports")
     for file_id, reason in report.failures.items():
         print(f"Failed: {file_id}: {reason}", file=sys.stderr)
     return 1 if report.failures else 0
