@@ -2,14 +2,15 @@ import argparse
 import sys
 from collections import Counter
 
-from config.paths import PROCESSED_DIR, REPOSITORIES_DIR
+from config.paths import DATABASE_PATH, PROCESSED_DIR, REPOSITORIES_DIR
 from preprocessing.discovery import discover_repository
 from preprocessing.metadata import ResolutionStatus
 from preprocessing.pipeline import (
     ProcessedRepository,
+    export_results,
     process_repository,
-    save_results,
 )
+from storage.database import Database, DatabaseError
 
 
 def main() -> int:
@@ -38,10 +39,17 @@ def main() -> int:
     results = process_repository(repository)
     if target is not None:
         results = results.select(target)
+    try:
+        with Database(DATABASE_PATH) as database:
+            database.save(results)
+    except DatabaseError as error:
+        print(f"Nothing was saved: {error}", file=sys.stderr)
+        return 1
     output_dir = PROCESSED_DIR / repository.repository_id
-    save_results(results, output_dir)
+    export_results(results, output_dir)
 
-    print(f"Saved {len(results.files)} files to {output_dir}")
+    print(f"Saved {len(results.files)} files to {DATABASE_PATH}")
+    print(f"Wrote copies to {output_dir}")
     if target is not None:
         for file_id in results.files:
             print(f"  {file_id}")
