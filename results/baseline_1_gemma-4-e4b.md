@@ -1,19 +1,21 @@
 # Baseline 1 with gemma-4-e4b
 
-Scored with commit `dec7d795c5bdc2a81d79cba7740df7069959077d`.
+Scored with commit `678ebcc220a66c2fae1953e21c7c60d3ff77bada`.
 
 ## Static checks
 
 The numbers in brackets show how many items each score is based on.
 
-| Repository | Targets | Coverage | Code preserved | Google style | Parameter precision | Parameter recall | Parameter F1 | Exception coverage | Returns/Yields correct |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| code2flow | 120 | 100.0% | 100.0% | 98.3% | 1.000 | 0.982 | 0.991 (167) | 80.0% (10) | 81.9% (116) |
-| MemGPT | 122 | 100.0% | 100.0% | 100.0% | 0.995 | 0.974 | 0.984 (191) | 91.2% (34) | 89.4% (94) |
-| ChatDev | 591 | 100.0% | 100.0% | 95.8% | 0.993 | 0.975 | 0.984 (870) | 92.0% (87) | 87.6% (437) |
-| MetaGPT | 1,416 | 99.2% | 99.2% | 97.7% | 0.998 | 0.972 | 0.985 (1,830) | 81.6% (103) | 86.6% (1,080) |
-| autogen | 1,420 | 99.9% | 99.9% | 96.0% | 0.998 | 0.956 | 0.977 (1,596) | 82.9% (263) | 88.2% (994) |
-| all | 3,669 | 99.6% | 99.6% | 96.8% | 0.997 | 0.967 | 0.982 (4,654) | 84.7% (497) | 87.2% (2,721) |
+Returns/Yields follows Google's guide. A summary that starts with "Return(s)" or "Yield(s)" can replace the section, and `Returns: None` is accepted if nothing is returned. Only how the summary starts is checked, not whether it explains the result. The strict rule only checks which sections are used. It was the main rule until both Gemma and Bonsai had run Baseline 1, and is included because the rule was changed after seeing those results. Section headings and `None` also stopped counting as made-up parameters at that point.
+
+| Repository | Targets | Coverage | Code preserved | Google style | Parameter precision | Parameter recall | Parameter F1 | Exception coverage | Returns/Yields correct | Returns/Yields (strict rule) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| code2flow | 120 | 100.0% | 100.0% | 98.3% | 1.000 | 0.982 | 0.991 (167) | 80.0% (10) | 96.6% (116) | 81.9% |
+| MemGPT | 122 | 100.0% | 100.0% | 100.0% | 1.000 | 0.974 | 0.987 (191) | 91.2% (34) | 94.7% (94) | 89.4% |
+| ChatDev | 591 | 100.0% | 100.0% | 95.8% | 0.998 | 0.975 | 0.986 (870) | 92.0% (87) | 94.3% (437) | 87.6% |
+| MetaGPT | 1,416 | 99.2% | 99.2% | 97.7% | 0.999 | 0.972 | 0.985 (1,830) | 81.6% (103) | 91.1% (1,080) | 86.6% |
+| autogen | 1,420 | 99.9% | 99.9% | 96.0% | 1.000 | 0.956 | 0.978 (1,596) | 82.9% (263) | 94.1% (994) | 88.2% |
+| all | 3,669 | 99.6% | 99.6% | 96.8% | 0.999 | 0.967 | 0.983 (4,654) | 84.7% (497) | 93.1% (2,721) | 87.2% |
 
 ## Similarity to the original docstrings
 
@@ -36,3 +38,13 @@ The numbers in brackets show how many items each score is based on.
 | MetaGPT | 855 | 0.321 | 0.328 | 0.112 | 0.149 |
 | autogen | 813 | 0.299 | 0.309 | 0.086 | 0.064 |
 | all | 2,000 | 0.299 | 0.313 | 0.093 | 0.103 |
+
+## Time and context
+
+| Measurement | Value |
+| --- | --- |
+| Total generation time, without scoring | not recorded |
+| Average context used (input + output tokens) | 469.8 |
+| Minimum context used | 113 |
+| Maximum context used | 12,596 |
+| Replies included in the context numbers | 3,669 |

@@ -1,19 +1,21 @@
 # Baseline 1 with bonsai-27b
 
-Scored with commit `ee69fb04b909a15c39376aac441f014633c343c2`.
+Scored with commit `678ebcc220a66c2fae1953e21c7c60d3ff77bada`.
 
 ## Static checks
 
 The numbers in brackets show how many items each score is based on.
 
-| Repository | Targets | Coverage | Code preserved | Google style | Parameter precision | Parameter recall | Parameter F1 | Exception coverage | Returns/Yields correct |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| code2flow | 120 | 100.0% | 100.0% | 90.0% | 1.000 | 0.976 | 0.988 (167) | 100.0% (10) | 81.0% (116) |
-| MemGPT | 122 | 100.0% | 100.0% | 93.4% | 1.000 | 0.995 | 0.997 (191) | 97.1% (34) | 87.2% (94) |
-| ChatDev | 591 | 100.0% | 100.0% | 89.5% | 1.000 | 0.982 | 0.991 (870) | 96.6% (87) | 87.6% (437) |
-| MetaGPT | 1,416 | 100.0% | 100.0% | 93.3% | 0.998 | 0.966 | 0.982 (1,830) | 93.2% (103) | 89.8% (1,080) |
-| autogen | 1,420 | 99.9% | 99.9% | 90.6% | 1.000 | 0.964 | 0.981 (1,596) | 89.0% (263) | 88.7% (994) |
-| all | 3,669 | 100.0% | 100.0% | 91.6% | 0.999 | 0.970 | 0.984 (4,654) | 92.0% (497) | 88.6% (2,721) |
+Returns/Yields follows Google's guide. A summary that starts with "Return(s)" or "Yield(s)" can replace the section, and `Returns: None` is accepted if nothing is returned. Only how the summary starts is checked, not whether it explains the result. The strict rule only checks which sections are used. It was the main rule until both Gemma and Bonsai had run Baseline 1, and is included because the rule was changed after seeing those results. Section headings and `None` also stopped counting as made-up parameters at that point.
+
+| Repository | Targets | Coverage | Code preserved | Google style | Parameter precision | Parameter recall | Parameter F1 | Exception coverage | Returns/Yields correct | Returns/Yields (strict rule) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| code2flow | 120 | 100.0% | 100.0% | 90.0% | 1.000 | 0.976 | 0.988 (167) | 100.0% (10) | 96.6% (116) | 81.0% |
+| MemGPT | 122 | 100.0% | 100.0% | 93.4% | 1.000 | 0.995 | 0.997 (191) | 97.1% (34) | 97.9% (94) | 87.2% |
+| ChatDev | 591 | 100.0% | 100.0% | 89.5% | 1.000 | 0.982 | 0.991 (870) | 96.6% (87) | 98.2% (437) | 87.6% |
+| MetaGPT | 1,416 | 100.0% | 100.0% | 93.3% | 0.998 | 0.966 | 0.982 (1,830) | 93.2% (103) | 97.2% (1,080) | 89.8% |
+| autogen | 1,420 | 99.9% | 99.9% | 90.6% | 1.000 | 0.964 | 0.981 (1,596) | 89.0% (263) | 97.8% (994) | 88.7% |
+| all | 3,669 | 100.0% | 100.0% | 91.6% | 0.999 | 0.970 | 0.984 (4,654) | 92.0% (497) | 97.6% (2,721) | 88.6% |
 
 ## Similarity to the original docstrings
 
