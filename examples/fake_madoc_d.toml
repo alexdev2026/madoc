@@ -1,0 +1,23 @@
+# Runnable now: MADoc-D on itsdangerous with the FAKE agents (no LLM).
+#   madoc run examples/fake_madoc_d.toml
+# Swap the factories for the real agents when they exist; nothing else changes.
+journal = "runs/journal.sqlite"
+export_dir = "runs/exports"
+
+[index]
+path = "data/itsdangerous/index.json"
+references = "data/itsdangerous/references.json"
+
+[config]
+mode = "madoc_d"
+context_window = 32768
+max_concurrency = 4
+
+[agents.worker]
+factory = "madoc.testing.fakes:FakeWorker"
+
+[agents.writer]
+factory = "madoc.testing.fakes:FakeWriter"
+
+[agents.reducer]
+factory = "madoc.testing.fakes:FakeReducer"

@@ -156,3 +156,18 @@ def test_bad_config_value_is_a_spec_error(workspace, capsys):
     s.write_text(s.read_text().replace('mode = "madoc_d"', 'mode = "madoc_d"\ncontext_windw = 4096'))
     assert main(["run", str(s)]) == 2
     assert "context_windw" in capsys.readouterr().err
+
+
+EXAMPLES = Path(__file__).parent.parent / "examples"
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in EXAMPLES.glob("*.toml")))
+def test_example_specs_load(name):
+    spec = load_spec(EXAMPLES / name)
+    assert spec.index.exists() and spec.references.exists()
+
+
+@pytest.mark.parametrize("name", ["fake_madoc_d.toml", "fake_baseline_2.toml"])
+def test_fake_example_specs_dry_run(name, capsys):
+    assert main(["run", str(EXAMPLES / name), "--dry-run"]) == 0
+    assert '"finished": true' in capsys.readouterr().out

@@ -4,6 +4,7 @@
     madoc export SPEC --run-id ID [--out DIR]
     madoc check SPEC             index contract + conformance kits on every component the spec names
     madoc check-index INDEX.json
+    madoc stub-index ROOT --repo-id ID --out DIR    index.json + references.json from the STUB preprocessor
 
 ``--dry-run`` swaps the spec's agents, policies and store for the fake agents
 and uses a throwaway journal: no LLM is called, but planning, budgets and
@@ -51,9 +52,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = sub.add_parser("check-index", help="check an index.json against the RepoIndex contract")
     p.add_argument("index", type=Path)
 
+    p = sub.add_parser("stub-index", help="write index.json/references.json with the stub preprocessor "
+                                          "(stand-in until the real preprocessor exists)")
+    p.add_argument("root", type=Path)
+    p.add_argument("--repo-id", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--include", action="append", help="glob relative to ROOT (repeatable), default **/*.py")
+    p.add_argument("--source-root", action="append", help="e.g. src (repeatable), default: none")
+
     args = parser.parse_args(argv)
     try:
-        return {"run": _run, "export": _export, "check": _check, "check-index": _check_index}[args.command](args)
+        return {"run": _run, "export": _export, "check": _check, "check-index": _check_index,
+                "stub-index": _stub_index}[args.command](args)
     except (SpecError, IndexFormatError, InvalidIndexError, ResumeMismatch, ValueError) as e:
         print(f"madoc {args.command}: {e}", file=sys.stderr)
         return 2
@@ -169,6 +179,18 @@ def _check_index(args: argparse.Namespace) -> int:
     for p in problems:
         print(f"  {p}")
     return 1 if problems else 0
+
+
+def _stub_index(args: argparse.Namespace) -> int:
+    from madoc.interop.index_files import save_preprocess_result
+    from madoc.preprocess.stub import build_repo_index
+
+    res = build_repo_index(args.root, args.repo_id, include=tuple(args.include or ("**/*.py",)),
+                           source_roots=tuple(args.source_root or ()))
+    paths = save_preprocess_result(res, args.out)
+    print(f"{len(res.index.files)} files, {len(res.index.components)} components "
+          f"({len(res.index.eligible_components())} eligible) -> {paths['index']}, {paths['references']}")
+    return 0
 
 
 def _print_summary(summary) -> None:

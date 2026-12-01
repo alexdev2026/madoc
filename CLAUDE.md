@@ -10,9 +10,10 @@ section 14 of the scope doc (plan -> chunking -> core -> validation/policy ->
 context -> journal -> executor -> metrics). Run the matching test file after each step.
 
 ## Setup
-    python -m venv .venv && source .venv/bin/activate
+    python3.11 -m venv .venv && source .venv/bin/activate   # Python >= 3.11 (macOS python3 is 3.9)
     pip install -e ".[dev]"
-    pytest                     # starts at: 13 passed, everything else NotImplementedError
+    pytest                     # all green
+    madoc --help               # run / export / check / check-index / stub-index
 
 ## Rules
 - Do NOT change files under `src/madoc/contracts/`, `orchestration/config.py`,
@@ -33,7 +34,14 @@ context -> journal -> executor -> metrics). Run the matching test file after eac
 
 ## Layout
     src/madoc/contracts/      data contracts shared with teammates (done)
-    src/madoc/orchestration/  MADoc-D (implement here)
+    src/madoc/orchestration/  MADoc-D (implemented)
+    src/madoc/interop/        index.json/references.json files + RepoIndex contract checker
+    src/madoc/runspec.py      TOML run specs: components named as module:attr
+    src/madoc/cli.py          `madoc` command
+    src/madoc/testing/conformance.py  conformance kits teammates run on their components
+    docs/integration.md       how each teammate's component plugs in
+    docs/review_notes.md      review findings, deviations, open decisions
+    examples/                 runnable fake-agent specs + a template for real agents
     src/madoc/preprocess/     stub preprocessor for tests (done, replaceable)
     src/madoc/testing/        fake agents + synthetic index builders (done)
     tests/                    spec tests; fixtures/repos has vendored itsdangerous + synthetic repos
