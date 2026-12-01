@@ -168,8 +168,7 @@ def run(
             changed = sorted(k for k, v in identity.items() if k in first and first[k] != v)
         else:
             if run_id is None:
-                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-                run_id = f"{config.mode}-{index.content_hash()[:8]}-{stamp}"
+                run_id = default_run_id(config, index)
             journal.create_run(run_id, mode=config.mode, plan_hash=plan.plan_hash,
                                index_hash=index.content_hash(), config_hash=config.config_hash())
             with journal.batch():
@@ -221,6 +220,11 @@ def build_request(task: Task, index: RepoIndex, prepared: PreparedContext) -> Wo
     return WorkerRequest(task.task_id, task.file_id, targets,  # type: ignore[arg-type]
                          {c: index.components[c] for c in targets}, ctx, chunk=task.chunk,
                          missing_dependencies=missing)
+
+
+def default_run_id(config: OrchestratorConfig, index: RepoIndex) -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    return f"{config.mode}-{index.content_hash()[:8]}-{stamp}"
 
 
 def system_label(config: OrchestratorConfig, policy: object | None, context_policy: object | None) -> str:

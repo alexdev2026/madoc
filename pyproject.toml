@@ -9,6 +9,9 @@ description = "MADoc: multi-agent repository-level docstring generation"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+madoc = "madoc.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "networkx>=3"]
 
