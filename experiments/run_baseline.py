@@ -1,8 +1,8 @@
-"""Run Baseline 1 on every evaluation component, then score it.
+"""Run Baseline 1 or 2 on every evaluation component, then score it.
 
 This can be stopped and started again at any time.
 
-Run with: uv run python -m experiments.run_baseline_1
+Run with: uv run python -m experiments.run_baseline 1 --model gemma-4-e4b
 """
 
 import argparse
@@ -13,6 +13,7 @@ from config.paths import DATA_DIR, DATABASE_PATH, PROJECT_ROOT
 from evaluation.reference_metrics import MissingDataError
 from evaluation.report import summarize_by_repository
 from experiments.baseline_1 import run_baseline_1, score_run
+from experiments.baseline_2 import run_baseline_2
 from experiments.generation import read_saved_responses
 from experiments.results import (
     UncommittedChangesError,
@@ -29,15 +30,21 @@ from llm.client import ModelClient, ModelError, ModelSettings
 from storage.database import Database, DatabaseError
 from writer.prompt import SYSTEM_PROMPT
 
+RUN = {1: run_baseline_1, 2: run_baseline_2}
+# In seconds. Reading a long context can take several minutes, and stopping a
+# request early would look like a failure of the model.
+TIMEOUT = {1: 600, 2: 3600}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="gemma-4-e4b")
+    parser.add_argument("baseline", type=int, choices=RUN)
+    parser.add_argument("--model", required=True)
     parser.add_argument(
         "--score-only", action="store_true", help="score the saved responses again"
     )
     args = parser.parse_args()
-    run_id = f"baseline_1_{args.model}"
+    run_id = f"baseline_{args.baseline}_{args.model}"
     # The full results include the repositories' docstrings, so they stay out of
     # Git. The report only has the scores.
     folder = DATA_DIR / "results" / run_id
@@ -59,12 +66,12 @@ def main() -> int:
                 components = [item for items in evaluation.values() for item in items]
                 started = datetime.now(UTC)
                 try:
-                    run_baseline_1(
+                    RUN[args.baseline](
                         database,
                         run_id,
                         components,
                         SYSTEM_PROMPT,
-                        ModelClient(),
+                        ModelClient(timeout=TIMEOUT[args.baseline]),
                         ModelSettings(args.model),
                         on_progress,
                     )
@@ -95,7 +102,7 @@ def main() -> int:
     report.parent.mkdir(exist_ok=True)
     tables = f"{format_tables(summaries)}\n{format_usage(usage, sessions)}"
     report.write_text(
-        f"# Baseline 1 with {args.model}\n\n"
+        f"# Baseline {args.baseline} with {args.model}\n\n"
         f"Scored with commit `{code_version}`.\n\n{tables}",
         encoding="utf-8",
     )

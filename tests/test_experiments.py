@@ -10,8 +10,25 @@ from evaluation.report import score_docstring, summarize, summarize_by_repositor
 from evaluation.reference_metrics import ReferenceScores
 from experiments import generation, results, targets
 from experiments.baseline_1 import run_baseline_1, score_run
+from experiments.baseline_2 import (
+    create_context,
+    group_by_dependencies,
+    run_baseline_2,
+)
+from experiments.compare_baselines import (
+    ALL,
+    BOTH_USABLE,
+    WITH_DEPENDENCIES,
+    WITHOUT_DEPENDENCIES,
+    compare,
+)
 from experiments.prompt_candidates import EXAMPLES, PROMPTS
-from experiments.results import format_tables, summarize_usage, write_results
+from experiments.results import (
+    format_comparison,
+    format_tables,
+    summarize_usage,
+    write_results,
+)
 from experiments.targets import find_documented, get_evaluation, is_english
 from llm.client import (
     ModelError,
@@ -305,6 +322,162 @@ def test_a_run_cannot_use_two_prompts(database, components):
 
     with pytest.raises(DatabaseError, match="different details"):
         run(database, components, FakeClient(replies()), prompt="Another")
+
+
+# Baseline 2
+
+
+@pytest.fixture
+def project(tmp_path):
+    """Save files in which a needs b, b needs c, c needs b, and d needs nothing."""
+    root = tmp_path / "project"
+    root.mkdir()
+    doc = '    """Secret."""\n'
+    (root / "a.py").write_text(
+        f"import b\n\nHIDDEN = 1\n\n\ndef a1():\n{doc}    b.b1()\n\n\n"
+        f"def a2():\n{doc}    b.b1()\n"
+    )
+    (root / "b.py").write_text(f"import c\n\n\ndef b1():\n{doc}    c.c1()  # Call.\n")
+    (root / "c.py").write_text(f"import b\n\n\ndef c1():\n{doc}    b.b1()\n")
+    (root / "d.py").write_text(f"def d1():\n{doc}    return 1\n")
+    with Database(tmp_path / "project.db") as database:
+        database.save(process_repository(discover_repository(root)))
+        yield database
+
+
+NAMES = ("a1", "a2", "b1", "c1", "d1")
+
+
+def run_2(database, client, prompt="Prompt", on_progress=lambda done, total: None):
+    run_baseline_2(
+        database,
+        "run 2",
+        find_documented(database, "project"),
+        prompt,
+        client,
+        SETTINGS,
+        on_progress,
+    )
+    return database.get_docstrings("run 2")
+
+
+def test_components_are_grouped_by_all_their_dependencies(project):
+    groups = group_by_dependencies(project, find_documented(project, "project"))
+    names = {key: [item.name for item in items] for key, items in groups.items()}
+
+    assert names == {
+        ("project::b.py", "project::c.py"): ["a1", "a2"],
+        ("project::c.py",): ["b1"],
+        ("project::b.py",): ["c1"],
+        (): ["d1"],
+    }
+
+
+def test_baseline_2_sends_the_component_and_full_dependencies(project):
+    client = FakeClient(dict.fromkeys(NAMES, "Do it."))
+    run_2(project, client)
+    [sent] = [m[1]["content"] for m in client.requests if "`a1`" in m[1]["content"]]
+
+    assert sent.startswith('<context>\n<file path="b.py">\nimport c\n')
+    assert "c.c1()  # Call.\n</file>\n\n" in sent
+    assert '<file path="c.py">\nimport b\n' in sent
+    assert sent.count("<file ") == 2
+    # The rest of the component's own file is left out.
+    assert "HIDDEN" not in sent
+    assert "a2" not in sent
+    assert "Secret" not in str(client.requests)
+
+
+def test_baselines_have_the_same_input_without_dependencies(project):
+    components = find_documented(project, "project")
+    first, second = (FakeClient(dict.fromkeys(NAMES, "Do it.")) for _ in range(2))
+    run(project, components, first)
+    run_2(project, second)
+
+    one, two = project.get_docstrings("run"), project.get_docstrings("run 2")
+    same = [name for name in one if one[name].input_hash == two[name].input_hash]
+    assert same == ["project::d.py::d1"]
+    assert create_context(project, []) is None
+
+
+def test_baseline_2_runs_requests_with_the_same_context_together(project):
+    client = FakeClient(dict.fromkeys(NAMES, "Do it."))
+    progress = []
+    run_2(project, client, on_progress=lambda *values: progress.append(values))
+    contexts = [m[1]["content"].partition("<target>")[0] for m in client.requests]
+
+    assert len(contexts) == 5
+    assert sum(a != b for a, b in zip(contexts, contexts[1:])) == 3
+    assert progress == [(done, 5) for done in range(1, 6)]
+    assert project.get_run_details("run 2")["parallel_requests"] == 1
+
+
+def test_baseline_2_can_be_continued(project):
+    replies = dict.fromkeys(NAMES, "Do it.")
+    results = run_2(project, FakeClient({**replies, "b1": ModelError("too long")}))
+    assert results["project::b.py::b1"].docstring is None
+    assert results["project::b.py::b1"].error == "too long"
+
+    client = FakeClient(replies)
+    results = run_2(project, client)
+
+    assert len(client.requests) == 1
+    assert results["project::b.py::b1"].docstring == "Do it."
+
+
+def test_requests_can_run_one_at_a_time(database, components):
+    running = []
+    most = []
+
+    class SlowClient(FakeClient):
+        def generate(self, messages, settings):
+            running.append(1)
+            most.append(len(running))
+            threading.Event().wait(0.01)
+            running.pop()
+            return super().generate(messages, settings)
+
+    requests = [
+        generation.Request(item.component_id, create_messages("P", item, "code"))
+        for item in components
+    ]
+    database.create_run("one", "test", {})
+    count = generation.generate_docstrings(
+        database, "one", requests, SlowClient(replies()), SETTINGS, parallel=1
+    )
+
+    assert (count, most) == (3, [1, 1, 1])
+
+
+def test_comparison_uses_the_same_components_for_both_runs(project):
+    components = find_documented(project, "project")
+    good = dict.fromkeys(NAMES, "Do it.")
+    run(project, components, FakeClient({**good, "a1": "", "d1": ""}))
+    run_2(project, FakeClient({**good, "b1": ModelError("too long")}))
+    first, second = (
+        score_run(project, name, {"project": components})["project"]
+        for name in ("run", "run 2")
+    )
+    comparison = compare(first, second, {"project::d.py::d1"})
+    results = {
+        group: [
+            (item["targets"], item["static"]["coverage"]) for item in summaries.values()
+        ]
+        for group, summaries in comparison.items()
+    }
+
+    assert results == {
+        ALL: [(5, 0.6), (5, 0.8)],
+        BOTH_USABLE: [(2, 1), (2, 1)],
+        WITH_DEPENDENCIES: [(4, 0.75), (4, 0.75)],
+        WITHOUT_DEPENDENCIES: [(1, 0), (1, 1)],
+    }
+    tables = format_comparison(comparison)
+    assert "| Baseline 1 | 5 | 60.0% |" in tables
+    assert "| Baseline 2 | 5 | 80.0% |" in tables
+    assert f"## {BOTH_USABLE}" in tables
+    with pytest.raises(ValueError, match="same components"):
+        compare(first, second[1:], set())
 
 
 # Scores

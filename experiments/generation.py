@@ -15,7 +15,8 @@ from llm.client import (
 from storage.database import Database, GeneratedDocstring
 from writer.response import ResponseError, extract_docstring
 
-# LM Studio must be set to run at least this many requests at once.
+# LM Studio must be set to run at least this many requests at once. Baseline 2
+# uses its own setting.
 PARALLEL_REQUESTS = 4
 
 
@@ -36,8 +37,12 @@ def generate_docstrings(
     client: ModelClient,
     settings: ModelSettings,
     on_progress: Callable[[int, int], None] = lambda done, total: None,
-) -> None:
+    *,
+    parallel: int | None = None,  # PARALLEL_REQUESTS if it is None.
+) -> int:
     """Generate and save the docstrings that a run does not have yet.
+
+    Return how many there were.
 
     This can be stopped and started again at any time. If the model replied, its
     result is final, even if it is not a usable docstring. Trying again until
@@ -52,7 +57,7 @@ def generate_docstrings(
     if remaining:
         client.get_model_details(settings.model)
 
-    executor = ThreadPoolExecutor(PARALLEL_REQUESTS)
+    executor = ThreadPoolExecutor(parallel or PARALLEL_REQUESTS)
     try:
         futures = [
             executor.submit(_generate, request, client, settings)
@@ -65,6 +70,7 @@ def generate_docstrings(
             on_progress(done, len(remaining))
     finally:
         executor.shutdown(cancel_futures=True)
+    return len(remaining)
 
 
 def read_saved_responses(database: Database, run_id: str) -> int:

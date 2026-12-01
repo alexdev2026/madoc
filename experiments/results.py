@@ -185,9 +185,9 @@ def format_tables(summaries: Summaries) -> str:
         "is accepted if nothing is returned. Only how the summary starts is "
         "checked, not whether it explains the result. The strict rule only "
         "checks which sections are used. It was the main rule until both "
-        "Gemma and Bonsai had run Baseline 1, and is included because the rule "
-        "was changed after seeing those results. Section headings and `None` "
-        "also stopped counting as made-up parameters at that point.",
+        "Gemma 4 E4B and Bonsai 27B had run Baseline 1, and is included because "
+        "the rule was changed after seeing those results. Section headings and "
+        "`None` also stopped counting as made-up parameters at that point.",
         _table(
             "Repository|Targets|Coverage|Code preserved|Google style|"
             "Parameter precision|Parameter recall|Parameter F1|"
@@ -216,6 +216,42 @@ def format_tables(summaries: Summaries) -> str:
         header = "Repository|Compared|ROUGE-L|METEOR|BLEU-4 (average)|BLEU-4 (corpus)"
         tables.extend([f"## {title}", _table(header, rows)])
     return "\n\n".join(tables) + "\n"
+
+
+def format_comparison(comparison: Mapping[str, Summaries]) -> str:
+    """Create a Markdown table that compares runs on the same components."""
+    parts = [
+        "Both rows in a table are for the same components. A docstring that "
+        "could not be used counts as a failure."
+    ]
+    for group, summaries in comparison.items():
+        rows = [
+            (
+                name,
+                f"{item['targets']:,}",
+                _percent(item["static"]["coverage"]),
+                _percent(item["static"]["google_style"]),
+                _score(item["static"]["parameter_precision"]),
+                _score(item["static"]["parameter_recall"]),
+                _score(item["static"]["parameter_f1"]),
+                _percent(item["static"]["exception_coverage"]),
+                _percent(item["static"]["returns_correct"]),
+                _percent(item["static"]["returns_strict"]),
+                _score(item["reference"]["rouge_l"]),
+                _score(item["reference"]["meteor"]),
+                _score(item["reference"]["bleu_4"]),
+                _score(item["reference"]["corpus_bleu_4"]),
+            )
+            for name, item in summaries.items()
+        ]
+        header = (
+            "Run|Targets|Coverage|Google style|Parameter precision|"
+            "Parameter recall|Parameter F1|Exception coverage|"
+            "Returns/Yields correct|Returns/Yields (strict rule)|"
+            "ROUGE-L|METEOR|BLEU-4 (average)|BLEU-4 (corpus)"
+        )
+        parts.extend([f"## {group}", _table(header, rows)])
+    return "\n\n".join(parts) + "\n"
 
 
 def _table(header: str, rows: list[tuple[str, ...]]) -> str:
