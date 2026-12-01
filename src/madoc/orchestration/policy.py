@@ -84,12 +84,14 @@ class GuardedSchedulingPolicy:
         self.primary = primary
         self._fallback = DeterministicPolicy()
         self._fallbacks = 0
+        self.decisions = 0
 
     @property
     def fallbacks(self) -> int:
         return self._fallbacks
 
     def select(self, ready: Sequence[Task], slots: int, view: StateView) -> list[str]:
+        self.decisions += 1
         try:
             choice = list(self.primary.select(ready, slots, view))
             if is_valid_schedule(choice, ready, slots):
@@ -108,6 +110,7 @@ class GuardedContextPolicy:
         self.primary = primary
         self._counter = counter
         self._fallbacks = 0
+        self._decisions = 0
         self._lock = threading.Lock()  # select() runs on pool threads
 
     @property
@@ -115,7 +118,14 @@ class GuardedContextPolicy:
         with self._lock:
             return self._fallbacks
 
+    @property
+    def decisions(self) -> int:
+        with self._lock:
+            return self._decisions
+
     def select(self, task: Task, candidates: Sequence[ContextItem], budget_tokens: int) -> list[ContextItem] | None:
+        with self._lock:
+            self._decisions += 1
         try:
             choice = list(self.primary.select(task, candidates, budget_tokens))
             if is_valid_context(choice, candidates, budget_tokens, self._counter):

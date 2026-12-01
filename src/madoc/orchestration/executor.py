@@ -33,6 +33,7 @@ marked "interrupted" if possible, and the exception propagates. Resume repairs i
 from __future__ import annotations
 
 import dataclasses
+import json
 import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -101,6 +102,9 @@ class RunSummary:
     artifact_reuse: dict[str, int] = field(default_factory=dict)
     finished: bool = False  # nothing left PENDING/READY/RUNNING
     stopped: bool = False  # "stop" policy fired
+    # "madoc_d" | "baseline_1" | "baseline_2" | "madoc_r" (madoc_d with a custom policy)
+    system: str = ""
+    policy_decisions: int = 0  # scheduling + context decisions asked of the (guarded) policies
 
 
 def run(
@@ -132,12 +136,25 @@ def run(
       docstring is missing from the journal, is ``core.reset``. If retry_failed,
       call ``core.reset_failed()``.
     * Run status at the end: "stopped" if the stop policy fired, else "finished".
+    * Recorded with the run (journal ``run_meta``): the system label, the full
+      config, each agent's and policy's ``describe()`` (optional method returning a
+      JSON-safe mapping: model, prompt version, generation settings...), and the
+      final RunSummary. Each run()/resume call is a journal session.
     """
     validate_index(index)  # fail up front, listing every contract violation
     counter = counter or HeuristicTokenCounter()
     plan = build_plan(index, config, counter)
     journal = RunJournal(journal_path)
     try:
+        identity = {
+            "system": system_label(config, policy, context_policy),
+            "agents": {name: describe(a) for name, a in
+                       (("worker", agents.worker), ("writer", agents.writer), ("reducer", agents.reducer))
+                       if a is not None},
+            "policies": {"scheduling": describe(policy) if policy else None,
+                         "context": describe(context_policy) if context_policy else None},
+        }
+        changed: list[str] = []
         if resume:
             if not run_id:
                 raise ValueError("resume=True requires run_id")
@@ -147,16 +164,29 @@ def run(
             if retry_failed:
                 core.reset_failed()
             journal.set_run_status(run_id, "running")
+            first = journal.meta(run_id)
+            changed = sorted(k for k, v in identity.items() if k in first and first[k] != v)
         else:
             if run_id is None:
                 stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
                 run_id = f"{config.mode}-{index.content_hash()[:8]}-{stamp}"
             journal.create_run(run_id, mode=config.mode, plan_hash=plan.plan_hash,
                                index_hash=index.content_hash(), config_hash=config.config_hash())
+            with journal.batch():
+                for key, value in identity.items():  # the identity of the FIRST session is the run's
+                    journal.set_meta(run_id, key, value)
+                journal.set_meta(run_id, "config", dataclasses.asdict(config))
             core = OrchestratorCore(plan, config)
+        session = journal.start_session(run_id, {
+            "resume": resume, "retry_failed": retry_failed, "max_concurrency": config.max_concurrency,
+            "retry_backoff_s": config.retry_backoff_s, **identity,
+            # a resumed session whose agents/policies differ from the first one; evaluation should know
+            "identity_changed": changed,
+        })
         r = _Run(index, config, agents, store, journal, run_id, counter, plan, core,
                  GuardedSchedulingPolicy(policy or DeterministicPolicy()),
-                 GuardedContextPolicy(context_policy, counter) if context_policy else None, sleep)
+                 GuardedContextPolicy(context_policy, counter) if context_policy else None, sleep,
+                 session=session, system=identity["system"], raw_policies=(policy, context_policy))
         return r.execute()
     finally:
         journal.close()
@@ -191,6 +221,31 @@ def build_request(task: Task, index: RepoIndex, prepared: PreparedContext) -> Wo
     return WorkerRequest(task.task_id, task.file_id, targets,  # type: ignore[arg-type]
                          {c: index.components[c] for c in targets}, ctx, chunk=task.chunk,
                          missing_dependencies=missing)
+
+
+def system_label(config: OrchestratorConfig, policy: object | None, context_policy: object | None) -> str:
+    """What evaluation compares: the mode, or "madoc_r" for madoc_d driven by a
+    custom (MADoc-R) scheduling or context policy."""
+    if policy is None and context_policy is None:
+        return config.mode
+    return "madoc_r" if config.mode == "madoc_d" else f"{config.mode}+custom_policy"
+
+
+def describe(obj: object) -> dict[str, Any]:
+    """Class path plus the object's optional ``describe()`` mapping (JSON-safe)."""
+    out: dict[str, Any] = {"class": f"{type(obj).__module__}.{type(obj).__qualname__}"}
+    name = getattr(obj, "name", None)
+    if isinstance(name, str):
+        out["name"] = name
+    fn = getattr(obj, "describe", None)
+    if callable(fn):
+        try:
+            details = dict(fn())
+            json.dumps(details, sort_keys=True)
+            out["details"] = details
+        except Exception as e:  # noqa: BLE001 - a bad describe() must not stop a run
+            out["describe_error"] = f"{type(e).__name__}: {e}"
+    return out
 
 
 def _repair(core: OrchestratorCore, plan: Plan, store: ArtifactStore, journal: RunJournal, run_id: str) -> None:
@@ -248,10 +303,12 @@ class _Run:
     def __init__(self, index: RepoIndex, config: OrchestratorConfig, agents: Agents, store: ArtifactStore,
                  journal: RunJournal, run_id: str, counter: TokenCounter, plan: Plan, core: OrchestratorCore,
                  scheduler: GuardedSchedulingPolicy, context_policy: GuardedContextPolicy | None,
-                 sleep: Callable[[float], None]) -> None:
+                 sleep: Callable[[float], None], *, session: int, system: str,
+                 raw_policies: tuple[object | None, object | None]) -> None:
         self.index, self.config, self.agents, self.store = index, config, agents, store
         self.journal, self.run_id, self.counter, self.plan, self.core = journal, run_id, counter, plan, core
         self.scheduler, self.context_policy, self.sleep = scheduler, context_policy, sleep
+        self.session, self.system, self.raw_policies = session, system, raw_policies
         self.shrunk: set[str] = set()  # tasks whose context was already shrunk after an overflow
         self.artifact_tasks = {f: at for f in sorted(plan.file_graph)
                                if (at := plan.artifact_task_for(f)) is not None}
@@ -288,8 +345,26 @@ class _Run:
             raise
         pool.shutdown(wait=True)
         status = "stopped" if self.core.stopped else ("finished" if self.core.is_finished() else "interrupted")
-        self.journal.set_run_status(self.run_id, status)
-        return self._summary(time.monotonic() - started)
+        summary = self._summary(time.monotonic() - started)
+        with self.journal.batch():
+            self.journal.set_run_status(self.run_id, status)
+            self.journal.set_meta(self.run_id, "summary", _summary_dict(summary))
+            self.journal.end_session(self.run_id, self.session, status, self._session_info(summary.wall_time_s))
+        return summary
+
+    def _session_info(self, wall: float) -> dict[str, Any]:
+        info: dict[str, Any] = {
+            "wall_time_s": wall,
+            "scheduling_decisions": self.scheduler.decisions, "scheduling_fallbacks": self.scheduler.fallbacks,
+            "context_decisions": self.context_policy.decisions if self.context_policy else 0,
+            "context_fallbacks": self.context_policy.fallbacks if self.context_policy else 0,
+        }
+        # MADoc-R policies may expose ``usage`` (a Usage) for their own LLM calls.
+        for key, pol in zip(("scheduling_policy_usage", "context_policy_usage"), self.raw_policies):
+            u = getattr(pol, "usage", None)
+            if isinstance(u, Usage):
+                info[key] = dataclasses.asdict(u)
+        return info
 
     def _mark_interrupted(self, jobs: list[_Job]) -> None:
         try:  # best effort: the journal itself may be what failed
@@ -298,6 +373,7 @@ class _Run:
                     self.journal.record_attempt(self.run_id, j.task.task_id, j.attempt, outcome="interrupted",
                                                 error=None, usage=Usage(), manifest=None)
                 self.journal.set_run_status(self.run_id, "interrupted")
+                self.journal.end_session(self.run_id, self.session, "interrupted", self._session_info(0.0))
         except Exception:  # noqa: BLE001 - never mask the original BaseException
             pass
 
@@ -473,5 +549,11 @@ class _Run:
             artifact_reuse=reuse if plan.mode == "madoc_d" else {},
             finished=core.is_finished(),
             stopped=core.stopped,
+            system=self.system,
+            policy_decisions=self.scheduler.decisions + (self.context_policy.decisions if self.context_policy else 0),
         )
+
+
+def _summary_dict(summary: RunSummary) -> dict[str, Any]:
+    return dataclasses.asdict(summary)
 

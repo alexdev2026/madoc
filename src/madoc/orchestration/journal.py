@@ -16,6 +16,8 @@ Schema (suggested; tests use only the methods below):
            llm_calls, latency_s, manifest_json, ts)
   docstrings(run_id, component_id, docstring, PK(run_id, component_id))
   partials(run_id, task_id, artifact_json, PK(run_id, task_id))   chunk outputs
+  run_meta(run_id, key, value_json)       who/what ran it: system, agents, policies, config, summary
+  sessions(run_id, session, started_at, ended_at, status, info_json)   one row per run()/resume call
 
 Chunk-worker outputs are journaled (not put in the ArtifactStore, which is keyed
 by file and holds only complete artifacts) so combine can run after a resume.
@@ -58,6 +60,11 @@ CREATE TABLE IF NOT EXISTS docstrings (
 CREATE TABLE IF NOT EXISTS partials (
     run_id TEXT NOT NULL, task_id TEXT NOT NULL, artifact_json TEXT NOT NULL,
     PRIMARY KEY (run_id, task_id));
+CREATE TABLE IF NOT EXISTS run_meta (
+    run_id TEXT NOT NULL, key TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY (run_id, key));
+CREATE TABLE IF NOT EXISTS sessions (
+    run_id TEXT NOT NULL, session INTEGER NOT NULL, started_at TEXT NOT NULL, ended_at TEXT,
+    status TEXT NOT NULL, info_json TEXT NOT NULL, PRIMARY KEY (run_id, session));
 """
 
 
@@ -216,3 +223,36 @@ class RunJournal:
         row = self._conn.execute("SELECT artifact_json FROM partials WHERE run_id = ? AND task_id = ?",
                                  (run_id, task_id)).fetchone()
         return _artifact_from_json(row["artifact_json"]) if row else None
+
+    # run metadata (JSON values) and sessions
+    def set_meta(self, run_id: str, key: str, value: Any) -> None:
+        self._write("INSERT OR REPLACE INTO run_meta VALUES (?, ?, ?)",
+                    (run_id, key, json.dumps(value, sort_keys=True)))
+
+    def meta(self, run_id: str) -> dict[str, Any]:
+        rows = self._conn.execute("SELECT key, value_json FROM run_meta WHERE run_id = ? ORDER BY key",
+                                  (run_id,)).fetchall()
+        return {r["key"]: json.loads(r["value_json"]) for r in rows}
+
+    def start_session(self, run_id: str, info: dict[str, Any]) -> int:
+        """Record the start of one run()/resume call; returns its 1-based number."""
+        row = self._conn.execute("SELECT COALESCE(MAX(session), 0) + 1 FROM sessions WHERE run_id = ?",
+                                 (run_id,)).fetchone()
+        n = int(row[0])
+        self._write("INSERT INTO sessions VALUES (?, ?, ?, NULL, 'running', ?)",
+                    (run_id, n, _now(), json.dumps(info, sort_keys=True)))
+        return n
+
+    def end_session(self, run_id: str, session: int, status: str, info: dict[str, Any]) -> None:
+        """Close a session; ``info`` is merged into what start_session recorded."""
+        row = self._conn.execute("SELECT info_json FROM sessions WHERE run_id = ? AND session = ?",
+                                 (run_id, session)).fetchone()
+        merged = {**(json.loads(row["info_json"]) if row else {}), **info}
+        self._write("UPDATE sessions SET ended_at = ?, status = ?, info_json = ? WHERE run_id = ? AND session = ?",
+                    (_now(), status, json.dumps(merged, sort_keys=True), run_id, session))
+
+    def sessions(self, run_id: str) -> list[dict[str, Any]]:
+        rows = self._conn.execute("SELECT session, started_at, ended_at, status, info_json FROM sessions "
+                                  "WHERE run_id = ? ORDER BY session", (run_id,)).fetchall()
+        return [{"session": r["session"], "started_at": r["started_at"], "ended_at": r["ended_at"],
+                 "status": r["status"], **json.loads(r["info_json"])} for r in rows]
