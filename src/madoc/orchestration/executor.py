@@ -53,6 +53,7 @@ from madoc.contracts.agents import (
 from madoc.contracts.repo import RepoIndex
 from madoc.contracts.store import ArtifactStore
 from madoc.contracts.tokens import HeuristicTokenCounter, TokenCounter
+from madoc.interop.index_check import validate_index
 from madoc.orchestration.chunking import combine
 from madoc.orchestration.config import OrchestratorConfig
 from madoc.orchestration.context import (
@@ -118,6 +119,7 @@ def run(
 ) -> RunSummary:
     """Plan and execute (or resume) a run.
 
+    * The index is checked first (``interop.index_check``): InvalidIndexError lists every problem.
     * counter defaults to HeuristicTokenCounter(); policy to DeterministicPolicy().
     * New run: run_id defaults to f"{config.mode}-{index.content_hash()[:8]}-{UTC yyyymmddTHHMMSS}";
       journal.create_run(...).
@@ -130,6 +132,7 @@ def run(
       call ``core.reset_failed()``.
     * Run status at the end: "stopped" if the stop policy fired, else "finished".
     """
+    validate_index(index)  # fail up front, listing every contract violation
     counter = counter or HeuristicTokenCounter()
     plan = build_plan(index, config, counter)
     journal = RunJournal(journal_path)
