@@ -45,6 +45,7 @@ from madoc.contracts.agents import (
     Agents,
     ContextOverflowError,
     FatalAgentError,
+    ReducerAgent,
     SemanticArtifact,
     Usage,
     WorkerRequest,
@@ -159,6 +160,37 @@ def run(
         return r.execute()
     finally:
         journal.close()
+
+
+def build_context(task: Task, plan: Plan, index: RepoIndex, store: ArtifactStore, config: OrchestratorConfig,
+                  counter: TokenCounter, reducer: ReducerAgent | None, *, budget_factor: float = 1.0,
+                  context_policy: GuardedContextPolicy | None = None) -> PreparedContext:
+    """Candidates -> (guarded policy choice | deterministic selection + reduction),
+    exactly as a run does it. May raise ContextLimitReached or reducer AgentErrors."""
+    if task.kind is TaskKind.WRITER:
+        cands = writer_candidates(task.component_id, plan, index, store, config, counter)  # type: ignore[arg-type]
+        budget = config.writer_input_budget
+    else:
+        cands = worker_candidates(task, plan, index, store)
+        budget = config.worker_input_budget
+    budget = int(budget * budget_factor)
+    if context_policy is not None:
+        choice = context_policy.select(task, cands.items, budget)
+        if choice is not None:
+            return prepared_from_choice(task.task_id, cands, choice, counter)
+    return prepare_context(task.task_id, cands, budget, counter, reducer, allow_reduction=plan.mode == "madoc_d")
+
+
+def build_request(task: Task, index: RepoIndex, prepared: PreparedContext) -> WorkerRequest | WriterRequest:
+    """The exact request an agent receives for ``task`` with ``prepared`` context."""
+    ctx, missing = prepared.items, prepared.manifest.missing_dependencies
+    if task.kind is TaskKind.WRITER:
+        comp = index.components[task.component_id]  # type: ignore[index]
+        return WriterRequest(task.task_id, comp.component_id, comp, ctx, missing)
+    targets = worker_targets(task, index)
+    return WorkerRequest(task.task_id, task.file_id, targets,  # type: ignore[arg-type]
+                         {c: index.components[c] for c in targets}, ctx, chunk=task.chunk,
+                         missing_dependencies=missing)
 
 
 def _repair(core: OrchestratorCore, plan: Plan, store: ArtifactStore, journal: RunJournal, run_id: str) -> None:
@@ -304,32 +336,15 @@ class _Run:
         out = _Outcome()
         t = job.task
         try:
-            view = _RunStoreView(self.store, visible)
-            if t.kind is TaskKind.WRITER:
-                cands = writer_candidates(t.component_id, self.plan, self.index, view,  # type: ignore[arg-type]
-                                          self.config, self.counter)
-                budget = self.config.writer_input_budget
-            else:
-                cands = worker_candidates(t, self.plan, self.index, view)
-                budget = self.config.worker_input_budget
-            budget = int(budget * job.budget_factor)
-            if self.context_policy is not None:
-                choice = self.context_policy.select(t, cands.items, budget)
-                if choice is not None:
-                    out.prepared = prepared_from_choice(t.task_id, cands, choice, self.counter)
-            if out.prepared is None:
-                out.prepared = prepare_context(t.task_id, cands, budget, self.counter, self.agents.reducer,
-                                               allow_reduction=self.plan.mode == "madoc_d")
+            out.prepared = build_context(t, self.plan, self.index, _RunStoreView(self.store, visible), self.config,
+                                         self.counter, self.agents.reducer, budget_factor=job.budget_factor,
+                                         context_policy=self.context_policy)
             out.usage = out.prepared.usage
-            ctx, missing = out.prepared.items, out.prepared.manifest.missing_dependencies
+            request = build_request(t, self.index, out.prepared)
             if t.kind is TaskKind.WRITER:
-                comp = self.index.components[t.component_id]  # type: ignore[index]
-                result = self.agents.writer.write(WriterRequest(t.task_id, comp.component_id, comp, ctx, missing))
+                result = self.agents.writer.write(request)  # type: ignore[arg-type]
             else:
-                targets = worker_targets(t, self.index)
-                result = self.agents.worker.analyze(WorkerRequest(
-                    t.task_id, t.file_id, targets, {c: self.index.components[c] for c in targets},  # type: ignore[arg-type]
-                    ctx, chunk=t.chunk, missing_dependencies=missing))
+                result = self.agents.worker.analyze(request)  # type: ignore[arg-type]
             out.value = result.value
             out.usage = out.usage + result.usage
         except Exception as e:  # noqa: BLE001 - handled on the main thread
