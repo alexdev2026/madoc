@@ -97,6 +97,20 @@ PHI = ModelProfile(
     weights_gib=2.03,
 )
 
+# A candidate writer, tried against Phi-4-mini on 2026-12-02. LM Studio has no
+# hub entry for it, so ~/.lmstudio/hub/models/madoc/granite-4.2-3b/ was made to
+# let requests turn thinking off.
+GRANITE = ModelProfile(
+    identifier="granite-4.2-3b",
+    model_key="madoc/granite-4.2-3b",
+    folder=LMSTUDIO_MODELS_DIR / "lmstudio-community" / "granite-4.2-3b-MLX-4bit",
+    context_length=131_072,
+    # Plain RoPE, so the batched MLX path is safe (correct at 41K tokens).
+    parallel=4,
+    peak_gib_per_1k_tokens=0.212,  # 27.1 GiB for 128,044 tokens.
+    weights_gib=1.9,
+)
+
 PROFILES: dict[Role, ModelProfile] = {
     Role.ORCHESTRATOR: QWEN,
     Role.WORKER: GEMMA,
