@@ -1,0 +1,15 @@
+{
+ "format": "madoc.references",
+ "references": {
+  "itsdangerous::src/itsdangerous/encoding.py::base64_decode": "Base64 decode a URL-safe string of bytes or text. The result is\n    bytes.\n    ",
+  "itsdangerous::src/itsdangerous/encoding.py::base64_encode": "Base64 encode a string of bytes or text. The resulting bytes are\n    safe to use in URLs.\n    ",
+  "itsdangerous::src/itsdangerous/exc.py::BadData": "Raised if bad data of any sort was encountered. This is the base\n    for all exceptions that ItsDangerous defines.\n\n    .. versionadded:: 0.15\n    ",
+  "itsdangerous::src/itsdangerous/exc.py::BadHeader": "Raised if a signed header is invalid in some form. This only\n    happens for serializers that have a header that goes with the\n    signature.\n\n    .. versionadded:: 0.24\n    ",
+  "itsdangerous::src/itsdangerous/exc.py::BadPayload": "Raised if a payload is invalid. This could happen if the payload\n    is loaded despite an invalid signature, or if there is a mismatch\n    between the serializer and deserializer. The original exception\n    that occurred during loading is stored on as :attr:`original_error`.\n\n    .. versionadded:: 0.15\n    ",
+  "itsdangerous::src/itsdangerous/exc.py::BadSignature": "Raised if a signature does not match.",
+  "itsdangerous::src/itsdangerous/exc.py::BadTimeSignature": "Raised if a time-based signature is invalid. This is a subclass\n    of :class:`BadSignature`.\n    ",
+  "itsdangerous::src/itsdangerous/exc.py::SignatureExpired": "Raised if a signature timestamp is older than ``max_age``. This\n    is a subclass of :exc:`BadTimeSignature`.\n    "
+ },
+ "repo_id": "itsdangerous",
+ "version": 1
+}

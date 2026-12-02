@@ -1,0 +1,290 @@
+{
+ "components": [
+  {
+   "bases": [],
+   "calls": [
+    "itsdangerous::src/itsdangerous/encoding.py::want_bytes",
+    "itsdangerous::src/itsdangerous/exc.py::BadData"
+   ],
+   "component_id": "itsdangerous::src/itsdangerous/encoding.py::base64_decode",
+   "eligible": true,
+   "end_line": 32,
+   "file_id": "itsdangerous::src/itsdangerous/encoding.py",
+   "has_reference": true,
+   "kind": "function",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "base64_decode",
+   "start_line": 25
+  },
+  {
+   "bases": [],
+   "calls": [
+    "itsdangerous::src/itsdangerous/encoding.py::want_bytes"
+   ],
+   "component_id": "itsdangerous::src/itsdangerous/encoding.py::base64_encode",
+   "eligible": true,
+   "end_line": 22,
+   "file_id": "itsdangerous::src/itsdangerous/encoding.py",
+   "has_reference": true,
+   "kind": "function",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "base64_encode",
+   "start_line": 20
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/encoding.py::bytes_to_int",
+   "eligible": true,
+   "end_line": 48,
+   "file_id": "itsdangerous::src/itsdangerous/encoding.py",
+   "has_reference": false,
+   "kind": "function",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "bytes_to_int",
+   "start_line": 47
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/encoding.py::int_to_bytes",
+   "eligible": true,
+   "end_line": 44,
+   "file_id": "itsdangerous::src/itsdangerous/encoding.py",
+   "has_reference": false,
+   "kind": "function",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "int_to_bytes",
+   "start_line": 43
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/encoding.py::want_bytes",
+   "eligible": true,
+   "end_line": 17,
+   "file_id": "itsdangerous::src/itsdangerous/encoding.py",
+   "has_reference": false,
+   "kind": "function",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "want_bytes",
+   "start_line": 11
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadData",
+   "eligible": true,
+   "end_line": 14,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": true,
+   "kind": "class",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "BadData",
+   "start_line": 7
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadData.__init__",
+   "eligible": true,
+   "end_line": 11,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": false,
+   "kind": "method",
+   "metadata": {},
+   "parent_id": "itsdangerous::src/itsdangerous/exc.py::BadData",
+   "qualname": "BadData.__init__",
+   "start_line": 9
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadData.__str__",
+   "eligible": true,
+   "end_line": 14,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": false,
+   "kind": "method",
+   "metadata": {},
+   "parent_id": "itsdangerous::src/itsdangerous/exc.py::BadData",
+   "qualname": "BadData.__str__",
+   "start_line": 13
+  },
+  {
+   "bases": [
+    "itsdangerous::src/itsdangerous/exc.py::BadSignature"
+   ],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadHeader",
+   "eligible": true,
+   "end_line": 72,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": true,
+   "kind": "class",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "BadHeader",
+   "start_line": 55
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadHeader.__init__",
+   "eligible": true,
+   "end_line": 72,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": false,
+   "kind": "method",
+   "metadata": {},
+   "parent_id": "itsdangerous::src/itsdangerous/exc.py::BadHeader",
+   "qualname": "BadHeader.__init__",
+   "start_line": 57
+  },
+  {
+   "bases": [
+    "itsdangerous::src/itsdangerous/exc.py::BadData"
+   ],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadPayload",
+   "eligible": true,
+   "end_line": 82,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": true,
+   "kind": "class",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "BadPayload",
+   "start_line": 75
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadPayload.__init__",
+   "eligible": true,
+   "end_line": 82,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": false,
+   "kind": "method",
+   "metadata": {},
+   "parent_id": "itsdangerous::src/itsdangerous/exc.py::BadPayload",
+   "qualname": "BadPayload.__init__",
+   "start_line": 77
+  },
+  {
+   "bases": [
+    "itsdangerous::src/itsdangerous/exc.py::BadData"
+   ],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadSignature",
+   "eligible": true,
+   "end_line": 27,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": true,
+   "kind": "class",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "BadSignature",
+   "start_line": 17
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadSignature.__init__",
+   "eligible": true,
+   "end_line": 27,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": false,
+   "kind": "method",
+   "metadata": {},
+   "parent_id": "itsdangerous::src/itsdangerous/exc.py::BadSignature",
+   "qualname": "BadSignature.__init__",
+   "start_line": 19
+  },
+  {
+   "bases": [
+    "itsdangerous::src/itsdangerous/exc.py::BadSignature"
+   ],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadTimeSignature",
+   "eligible": true,
+   "end_line": 48,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": true,
+   "kind": "class",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "BadTimeSignature",
+   "start_line": 30
+  },
+  {
+   "bases": [],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::BadTimeSignature.__init__",
+   "eligible": true,
+   "end_line": 48,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": false,
+   "kind": "method",
+   "metadata": {},
+   "parent_id": "itsdangerous::src/itsdangerous/exc.py::BadTimeSignature",
+   "qualname": "BadTimeSignature.__init__",
+   "start_line": 32
+  },
+  {
+   "bases": [
+    "itsdangerous::src/itsdangerous/exc.py::BadTimeSignature"
+   ],
+   "calls": [],
+   "component_id": "itsdangerous::src/itsdangerous/exc.py::SignatureExpired",
+   "eligible": true,
+   "end_line": 52,
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "has_reference": true,
+   "kind": "class",
+   "metadata": {},
+   "parent_id": null,
+   "qualname": "SignatureExpired",
+   "start_line": 51
+  }
+ ],
+ "files": [
+  {
+   "file_id": "itsdangerous::src/itsdangerous/encoding.py",
+   "internal_dependencies": [
+    "itsdangerous::src/itsdangerous/exc.py"
+   ],
+   "metadata": {
+    "had_module_docstring": false,
+    "inline_docstring_kept": [],
+    "overload_stubs": 0
+   },
+   "module": "itsdangerous.encoding",
+   "path": "src/itsdangerous/encoding.py",
+   "source": "from __future__ import annotations\n\nimport base64\nimport string\nimport struct\nimport typing as t\n\nfrom .exc import BadData\n\n\ndef want_bytes(\n    s: str | bytes, encoding: str = \"utf-8\", errors: str = \"strict\"\n) -> bytes:\n    if isinstance(s, str):\n        s = s.encode(encoding, errors)\n\n    return s\n\n\ndef base64_encode(string: str | bytes) -> bytes:\n    string = want_bytes(string)\n    return base64.urlsafe_b64encode(string).rstrip(b\"=\")\n\n\ndef base64_decode(string: str | bytes) -> bytes:\n    string = want_bytes(string, encoding=\"ascii\", errors=\"ignore\")\n    string += b\"=\" * (-len(string) % 4)\n\n    try:\n        return base64.urlsafe_b64decode(string)\n    except (TypeError, ValueError) as e:\n        raise BadData(\"Invalid base64-encoded data\") from e\n\n\n# The alphabet used by base64.urlsafe_*\n_base64_alphabet = f\"{string.ascii_letters}{string.digits}-_=\".encode(\"ascii\")\n\n_int64_struct = struct.Struct(\">Q\")\n_int_to_bytes = _int64_struct.pack\n_bytes_to_int = t.cast(\"t.Callable[[bytes], tuple[int]]\", _int64_struct.unpack)\n\n\ndef int_to_bytes(num: int) -> bytes:\n    return _int_to_bytes(num).lstrip(b\"\\x00\")\n\n\ndef bytes_to_int(bytestr: bytes) -> int:\n    return _bytes_to_int(bytestr.rjust(8, b\"\\x00\"))[0]\n",
+   "unresolved_imports": []
+  },
+  {
+   "file_id": "itsdangerous::src/itsdangerous/exc.py",
+   "internal_dependencies": [],
+   "metadata": {
+    "had_module_docstring": false,
+    "inline_docstring_kept": [],
+    "overload_stubs": 0
+   },
+   "module": "itsdangerous.exc",
+   "path": "src/itsdangerous/exc.py",
+   "source": "from __future__ import annotations\n\nimport typing as t\nfrom datetime import datetime\n\n\nclass BadData(Exception):\n\n    def __init__(self, message: str):\n        super().__init__(message)\n        self.message = message\n\n    def __str__(self) -> str:\n        return self.message\n\n\nclass BadSignature(BadData):\n\n    def __init__(self, message: str, payload: t.Any | None = None):\n        super().__init__(message)\n\n        #: The payload that failed the signature test. In some\n        #: situations you might still want to inspect this, even if\n        #: you know it was tampered with.\n        #:\n        #: .. versionadded:: 0.14\n        self.payload: t.Any | None = payload\n\n\nclass BadTimeSignature(BadSignature):\n\n    def __init__(\n        self,\n        message: str,\n        payload: t.Any | None = None,\n        date_signed: datetime | None = None,\n    ):\n        super().__init__(message, payload)\n\n        #: If the signature expired this exposes the date of when the\n        #: signature was created. This can be helpful in order to\n        #: tell the user how long a link has been gone stale.\n        #:\n        #: .. versionchanged:: 2.0\n        #:     The datetime value is timezone-aware rather than naive.\n        #:\n        #: .. versionadded:: 0.14\n        self.date_signed = date_signed\n\n\nclass SignatureExpired(BadTimeSignature):\n    pass\n\n\nclass BadHeader(BadSignature):\n\n    def __init__(\n        self,\n        message: str,\n        payload: t.Any | None = None,\n        header: t.Any | None = None,\n        original_error: Exception | None = None,\n    ):\n        super().__init__(message, payload)\n\n        #: If the header is actually available but just malformed it\n        #: might be stored here.\n        self.header: t.Any | None = header\n\n        #: If available, the error that indicates why the payload was\n        #: not valid. This might be ``None``.\n        self.original_error: Exception | None = original_error\n\n\nclass BadPayload(BadData):\n\n    def __init__(self, message: str, original_error: Exception | None = None):\n        super().__init__(message)\n\n        #: If available, the error that indicates why the payload was\n        #: not valid. This might be ``None``.\n        self.original_error: Exception | None = original_error\n",
+   "unresolved_imports": []
+  }
+ ],
+ "format": "madoc.repo_index",
+ "repo_id": "itsdangerous",
+ "version": 1
+}

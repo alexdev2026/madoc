@@ -204,6 +204,18 @@ contradictions.
   dispatch. That's acceptable for a skeleton. A real MADoc-R scheduler that is slower than the
   agents will throttle the run; this is worth measuring (session wall time vs decisions).
 
+- **[open, should fix]** Plan-time chunking counts only the file's *source*, but a worker's
+  tier 0 is source **plus the targets' metadata**. On exc.py the metadata is larger than the
+  source (869 vs 756 tokens), so with tight budgets an un-chunked file is CONTEXT_LIMIT at
+  dispatch. Found with a 4k-context model (Ollama).
+  *Fix:* decide chunking (and fit chunks) on `source + metadata_text(targets)`.
+  `chunking.py:46-74` and `plan.py` build_plan; this is a spec change.
+- **[open, runtime]** Ollama silently truncates prompts longer than its runtime context
+  (default 4096): a ~7k-token prompt was reported as 2,050 prompt tokens, with no error. With
+  Ollama, `context_window` must equal Ollama's context (`ollama ps`), or Ollama must be started
+  with `OLLAMA_CONTEXT_LENGTH`. LM Studio and vLLM reject such prompts instead, which the client
+  maps to ContextOverflowError.
+
 ## Status after implementation (phase 3)
 
 - Full suite: 155 passed, 8 runs in a row. The four concurrency-sensitive executor tests passed

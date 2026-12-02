@@ -161,7 +161,7 @@ def test_bad_config_value_is_a_spec_error(workspace, capsys):
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
 
-@pytest.mark.parametrize("name", sorted(p.name for p in EXAMPLES.glob("*.toml")))
+@pytest.mark.parametrize("name", sorted(str(p.relative_to(EXAMPLES)) for p in EXAMPLES.rglob("*.toml")))
 def test_example_specs_load(name):
     spec = load_spec(EXAMPLES / name)
     assert spec.index.exists() and spec.references.exists()
