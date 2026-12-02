@@ -6,6 +6,7 @@ the messages are the same.
 """
 
 from preprocessing.metadata import ClassComponent, FunctionComponent
+from writer.prompt import REMINDER
 
 
 def create_messages(
@@ -24,7 +25,8 @@ def create_messages(
         parts.append(f"<context>\n{context.strip()}\n</context>")
     parts.append(f"<target>\n{source.rstrip()}\n</target>")
     parts.append(
-        f"Write the docstring for the {component.kind} `{component.name}` in <target>."
+        f"Write the docstring for the {component.kind} `{component.name}` in "
+        f"<target>. {REMINDER}"
     )
     return [
         {"role": "system", "content": system_prompt},

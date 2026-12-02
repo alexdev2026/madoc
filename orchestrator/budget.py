@@ -21,8 +21,10 @@ from dataclasses import dataclass
 
 from llm.models import ModelProfile
 
-# Memory for requests, on top of the loaded models' weights (about 11 GiB).
-DEFAULT_LIMIT_GIB = 24.0
+# Memory for requests, on top of the loaded models' weights: Gemma 4 E4B 6.4,
+# Qwen3.5-4B 2.9 and Gemma 4 E2B 4.1, about 13.3 GiB. Weights and requests
+# together stay at about 35 GiB, as with Phi-4-mini (11.3 + 24 GiB).
+DEFAULT_LIMIT_GIB = 22.0
 
 # Measured costs vary a little with the text, so reserve a bit more.
 SAFETY_MARGIN = 1.25

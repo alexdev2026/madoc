@@ -188,7 +188,8 @@ def test_context_is_added_without_changing_the_rest(components):
     assert without[0] == with_context[0] == {"role": "system", "content": "Prompt"}
     assert without[1]["content"] == (
         "<target>\ncode\n</target>\n\n"
-        "Write the docstring for the function `add` in <target>."
+        "Write the docstring for the function `add` in <target>. "
+        "Reply with only the docstring text, not code."
     )
     assert with_context[1]["content"] == (
         "<context>\nMore.\n</context>\n\n" + without[1]["content"]
@@ -201,12 +202,35 @@ def test_prompts_are_different_and_have_the_same_output_rules():
         assert "Reply with only the text of the docstring." in prompt
 
 
-def test_fixed_prompt_has_not_changed():
-    """Results from different prompts cannot be compared."""
+def test_writer_prompt_has_not_changed():
+    """Results from different prompts cannot be compared.
+
+    The prompt is "guided", chosen with Gemma 4 E2B on 2026-12-02. The Phase 1
+    baselines used "minimal", which the tuning script keeps for comparison.
+    """
+    from experiments.writer_context_prompts import CANDIDATES, FIXED_SYSTEM
+    from writer.prompt import REMINDER
+
     digest = hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()
 
-    assert SYSTEM_PROMPT == PROMPTS["minimal"]
-    assert digest == "73efc88f7b81fd800cea40343674039f0945b4c750935db8f61d8582120e8ca9"
+    assert SYSTEM_PROMPT == CANDIDATES["guided"].system
+    assert REMINDER == CANDIDATES["guided"].reminder
+    assert CANDIDATES["guided"].context_note is None
+    assert digest == "27bbe14f64ec172d429a58cd7b4c1c6ada0f10f98a560a54458467d82ec38c44"
+    old = hashlib.sha256(FIXED_SYSTEM.encode()).hexdigest()
+    assert FIXED_SYSTEM == PROMPTS["minimal"]
+    assert old == "73efc88f7b81fd800cea40343674039f0945b4c750935db8f61d8582120e8ca9"
+
+
+def test_writer_messages_match_the_tuned_prompt(components):
+    """The messages the agents and baselines send are the ones that were tuned."""
+    from experiments.writer_context_prompts import CANDIDATES
+
+    guided = CANDIDATES["guided"]
+    for context in (None, "More.\n"):
+        assert create_messages(SYSTEM_PROMPT, components[0], "code\n", context) == (
+            guided.messages(components[0], "code\n", context)
+        )
 
 
 def test_prompt_examples_follow_our_own_rules():

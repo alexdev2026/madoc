@@ -111,11 +111,39 @@ GRANITE = ModelProfile(
     weights_gib=1.9,
 )
 
+# Another candidate writer, tried on 2026-12-02: a hybrid of Mamba-2 and
+# attention layers (4 of 40), with no positional encoding, so the batched MLX
+# path is safe (correct at 120K tokens with parallel 4). LM Studio's own
+# download stalled, so the files (SHA-256 checked) are in a madoc/ folder.
+GRANITE_TINY = ModelProfile(
+    identifier="granite-4-h-tiny",
+    model_key="granite-4.0-h-tiny-mlx",
+    folder=LMSTUDIO_MODELS_DIR / "madoc" / "granite-4.0-h-tiny-MLX-4bit",
+    context_length=131_072,
+    parallel=4,
+    peak_gib_per_1k_tokens=0.077,  # 9.2 GiB for 119,772 tokens.
+    weights_gib=3.65,
+)
+
+# Another candidate writer, tried on 2026-12-02. LM Studio's download stalled,
+# so the files (SHA-256 checked) are in a madoc/ folder. It does not think
+# unless asked to, and is correct at 124K tokens with parallel 4.
+GEMMA_E2B = ModelProfile(
+    identifier="gemma-4-e2b",
+    model_key="gemma-4-e2b-it-mlx",
+    folder=LMSTUDIO_MODELS_DIR / "madoc" / "gemma-4-E2B-it-MLX-4bit",
+    context_length=131_072,
+    parallel=4,
+    peak_gib_per_1k_tokens=0.076,  # 9.5 GiB for 124,418 tokens.
+    weights_gib=4.07,
+)
+
 PROFILES: dict[Role, ModelProfile] = {
     Role.ORCHESTRATOR: QWEN,
     Role.WORKER: GEMMA,
     Role.REDUCER: QWEN,  # The same loaded model, with another prompt.
-    Role.WRITER: PHI,
+    # Chosen by the user on 2026-12-02, with the guided prompt in writer/prompt.py.
+    Role.WRITER: GEMMA_E2B,
 }
 
 EMBEDDING_MODEL = "text-embedding-nomic-embed-text-v1.5"

@@ -347,8 +347,8 @@ def test_calls_are_recorded_and_output_fits_the_context(profiles):
         agent.call(log, Role.WRITER, "writer:x", messages, max_tokens=5)
 
     assert [(c.attempt, c.model, c.error) for c in log] == [
-        (1, "phi-4-mini", None),
-        (2, "phi-4-mini", "broken"),
+        (1, "gemma-4-e2b", None),
+        (2, "gemma-4-e2b", "broken"),
     ]
     assert log[0].response == "Hello." and log[0].input_tokens == 100
     assert log[0].input_hash == log[1].input_hash

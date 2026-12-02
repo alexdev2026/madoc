@@ -112,8 +112,11 @@ def test_writer_messages_use_the_fixed_prompt_and_full_file(profiles):
     assert "def unrelated" in content  # The whole file.
     assert "Secret original docstring" not in content
     assert "<dependencies>" in content and "Cleans text." in content
-    assert content.endswith("Write the docstring for the function `process` in <target>.")
-    assert (settings.model, settings.max_tokens, settings.temperature) == ("phi-4-mini", OUTPUT_TOKENS, 0)
+    assert content.endswith(
+        "Write the docstring for the function `process` in <target>. "
+        "Reply with only the docstring text, not code."
+    )
+    assert (settings.model, settings.max_tokens, settings.temperature) == ("gemma-4-e2b", OUTPUT_TOKENS, 0)
     assert settings.response_format is None
     assert [(c.role, c.task_id) for c in log] == [("writer", f"writer:{process.component_id}")]
 

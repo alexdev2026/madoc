@@ -34,11 +34,11 @@ def test_every_role_has_a_model_at_full_context():
     assert [p.identifier for p in distinct_profiles(PROFILES.values())] == [
         "qwen3.5-4b",
         "gemma-4-e4b",
-        "phi-4-mini",
+        "gemma-4-e2b",
     ]
     # The reducer only runs when the writer's context is too small, so it must
     # have more.
-    assert QWEN.context_length > PHI.context_length
+    assert QWEN.context_length > PROFILES[Role.WRITER].context_length
 
 
 def test_phi_runs_one_request_at_a_time():
@@ -86,8 +86,8 @@ def test_check_models():
 
     assert check_models(FakeClient(loaded), PROFILES.values(), probe=True) == []
 
-    problems = check_models(FakeClient({**loaded, "phi-4-mini": 8192}), PROFILES.values())
-    assert problems == ["phi-4-mini is not loaded right"]
+    problems = check_models(FakeClient({**loaded, "gemma-4-e2b": 8192}), PROFILES.values())
+    assert problems == ["gemma-4-e2b is not loaded right"]
 
     thinking = check_models(FakeClient(loaded, 30), [QWEN], probe=True)
     assert thinking == ["qwen3.5-4b thinks before replying (30 reasoning tokens)"]
