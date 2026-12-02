@@ -55,6 +55,30 @@ class FileArtifact(_Strict):
     components: list[ComponentArtifact]
 
 
+class StoredComponent(ComponentArtifact):
+    """A component's explanation, with the ID that code matched it to."""
+
+    component_id: str
+
+
+class StoredFileArtifact(_Strict):
+    """What is saved for a file once all of its parts are combined."""
+
+    file_id: str
+    purpose: str
+    components: list[StoredComponent]  # In source order.
+    # Components that the worker did not explain, even after a retry.
+    missing: list[str]
+    # Problems found when combining parts, such as a component explained twice.
+    conflicts: list[str]
+
+    def component(self, component_id: str) -> StoredComponent | None:
+        for item in self.components:
+            if item.component_id == component_id:
+                return item
+        return None
+
+
 def response_format(model: type[BaseModel], name: str) -> dict[str, Any]:
     """The `response_format` that makes a reply follow `model`'s schema.
 
