@@ -1,4 +1,4 @@
-"""Choose a small sample of the evaluation components that looks like all of them.
+"""Choose a smaller sample of the evaluation components that looks like all of them.
 
 Scores on the sample should be close to scores on the whole evaluation, so slow
 setups can be compared quickly. The sample is chosen only from facts about the
@@ -25,7 +25,7 @@ from preprocessing.metadata import FunctionComponent
 from storage.database import Database
 
 SAMPLE_FILE = Path(__file__).with_name("sample_components.json")
-SIZE = 100
+SIZE = 300
 # Random samples to start from, and changes to try on the best one. Both are
 # fixed, so the same components always give the same sample.
 STARTS = 2000
