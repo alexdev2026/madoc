@@ -1,6 +1,6 @@
 # Baseline 1 with ternary-bonsai-2-4b
 
-Scored with commit `c206497d63e48a99053d0069dea70236461bbdea`.
+Scored with commit `edf04b8db615b169fe356d7d330e0e8f80d0ed02`.
 
 ## Static checks
 

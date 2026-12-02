@@ -1,6 +1,6 @@
 # Baseline 2 with granite-4-h-tiny
 
-Scored with commit `d0cf90ab40bb8ad6df77dcc7a029c7d8f755b148`.
+Scored with commit `edf04b8db615b169fe356d7d330e0e8f80d0ed02`.
 
 ## Static checks
 

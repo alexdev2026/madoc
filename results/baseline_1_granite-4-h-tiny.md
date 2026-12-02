@@ -1,12 +1,12 @@
 # Baseline 1 with granite-4-h-tiny
 
-Scored with commit `84545d1a6dd527bbfb88be0877bd248c41b516c7`.
+Scored with commit `edf04b8db615b169fe356d7d330e0e8f80d0ed02`.
 
 ## Static checks
 
 The numbers in brackets show how many items each score is based on.
 
-Returns/Yields follows Google's guide. A summary that starts with "Return(s)" or "Yield(s)" can replace the section, and `Returns: None` is accepted if nothing is returned. Only how the summary starts is checked, not whether it explains the result. The strict rule only checks which sections are used. It was the main rule until both Gemma and Bonsai had run Baseline 1, and is included because the rule was changed after seeing those results. Section headings and `None` also stopped counting as made-up parameters at that point.
+Returns/Yields follows Google's guide. A summary that starts with "Return(s)" or "Yield(s)" can replace the section, and `Returns: None` is accepted if nothing is returned. Only how the summary starts is checked, not whether it explains the result. The strict rule only checks which sections are used. It was the main rule until both Gemma 4 E4B and Bonsai 27B had run Baseline 1, and is included because the rule was changed after seeing those results. Section headings and `None` also stopped counting as made-up parameters at that point.
 
 | Repository | Targets | Coverage | Code preserved | Google style | Parameter precision | Parameter recall | Parameter F1 | Exception coverage | Returns/Yields correct | Returns/Yields (strict rule) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
