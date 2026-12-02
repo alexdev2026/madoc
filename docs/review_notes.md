@@ -183,6 +183,12 @@ contradictions.
 - **[fixed]** The reducer's usage is attached to the `ContextLimitReached` it raises when its
   output overshoots, so the tokens spent still reach the attempt row.
 
+- **[open]** In baseline modes, every context item is tier 0, so the 75% overflow "shrink"
+  rebuilds an identical prompt whenever tier 0 still fits the smaller budget. The resubmission
+  is then a wasted LLM call that can only overflow again. Seen with the skeleton agents against
+  the mock server's context-window emulation.
+  *Fix:* if the shrunk context equals the original, go straight to CONTEXT_LIMIT.
+
 ## Status after implementation (phase 3)
 
 - Full suite: 155 passed, 8 runs in a row. The four concurrency-sensitive executor tests passed
