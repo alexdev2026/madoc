@@ -68,6 +68,15 @@ CREATE TABLE IF NOT EXISTS sessions (
 """
 
 
+def artifact_to_json(a: SemanticArtifact) -> str:
+    """Canonical JSON for a SemanticArtifact (shared by the journal and stores)."""
+    return _artifact_to_json(a)
+
+
+def artifact_from_json(text: str) -> SemanticArtifact:
+    return _artifact_from_json(text)
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
