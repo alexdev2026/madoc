@@ -1,8 +1,9 @@
-"""Run Baseline 1 or 2 on every evaluation component, then score it.
+"""Run Baseline 1 or 2 on the evaluation components, then score it.
 
 This can be stopped and started again at any time.
 
 Run with: uv run python -m experiments.run_baseline 1 --model gemma-4-e4b
+Add --sample to run on the 300-component sample instead.
 """
 
 import argparse
@@ -25,7 +26,7 @@ from experiments.results import (
     summarize_usage,
     write_results,
 )
-from experiments.targets import get_evaluation
+from experiments.sample import SAMPLE_SUFFIX, get_components
 from llm.client import ModelClient, ModelError, ModelSettings
 from storage.database import Database, DatabaseError
 from writer.prompt import SYSTEM_PROMPT
@@ -43,8 +44,12 @@ def main() -> int:
     parser.add_argument(
         "--score-only", action="store_true", help="score the saved responses again"
     )
+    parser.add_argument(
+        "--sample", action="store_true", help="use the 300-component sample"
+    )
     args = parser.parse_args()
-    run_id = f"baseline_{args.baseline}_{args.model}"
+    suffix = SAMPLE_SUFFIX if args.sample else ""
+    run_id = f"baseline_{args.baseline}_{args.model}{suffix}"
     # The full results include the repositories' docstrings, so they stay out of
     # Git. The report only has the scores.
     folder = DATA_DIR / "results" / run_id
@@ -58,7 +63,7 @@ def main() -> int:
     try:
         code_version = get_code_version()
         with Database(DATABASE_PATH) as database:
-            evaluation = get_evaluation(database)
+            evaluation, _ = get_components(database, sample=args.sample)
             if args.score_only:
                 changed = read_saved_responses(database, run_id)
                 print(f"{changed} results changed")
@@ -102,7 +107,8 @@ def main() -> int:
     report.parent.mkdir(exist_ok=True)
     tables = f"{format_tables(summaries)}\n{format_usage(usage, sessions)}"
     report.write_text(
-        f"# Baseline {args.baseline} with {args.model}\n\n"
+        f"# Baseline {args.baseline} with {args.model}"
+        f"{' (300-component sample)' if args.sample else ''}\n\n"
         f"Scored with commit `{code_version}`.\n\n{tables}",
         encoding="utf-8",
     )

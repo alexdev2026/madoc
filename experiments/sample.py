@@ -197,6 +197,22 @@ def compare(
     return result
 
 
+SAMPLE_SUFFIX = "_sample"
+
+
+def get_components(
+    database: Database, *, sample: bool
+) -> tuple[dict[str, list[AnyComponent]], str]:
+    """The components to run on, and the suffix for the names of their runs.
+
+    Runs on the sample get their own names, so they never mix with runs on the
+    whole evaluation.
+    """
+    if sample:
+        return get_sample(database), SAMPLE_SUFFIX
+    return get_evaluation(database), ""
+
+
 def get_sample(database: Database) -> dict[str, list[AnyComponent]]:
     """Return the saved sample, by repository, in the evaluation's order."""
     chosen = {

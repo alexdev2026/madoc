@@ -687,3 +687,24 @@ def test_uncommitted_changes_are_an_error(monkeypatch):
 
     output["status"] = ""
     assert results.get_code_version() == "abc123"
+
+
+def test_sample_runs_have_their_own_names_and_components(monkeypatch):
+    from experiments import sample
+
+    whole = {"repo": ["a", "b", "c"]}
+    monkeypatch.setattr(sample, "get_evaluation", lambda database: whole)
+    monkeypatch.setattr(sample, "_load_sample_ids", lambda: {"repo": ["b"]})
+
+    class Item:
+        def __init__(self, component_id):
+            self.component_id = component_id
+
+    whole["repo"] = [Item("a"), Item("b"), Item("c")]
+
+    components, suffix = sample.get_components(None, sample=True)
+    assert suffix == "_sample"
+    assert [item.component_id for item in components["repo"]] == ["b"]
+
+    components, suffix = sample.get_components(None, sample=False)
+    assert suffix == "" and components is whole

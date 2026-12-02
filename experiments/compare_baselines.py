@@ -4,6 +4,7 @@ Both runs are scored again from their saved responses, with the same code.
 The model is not used.
 
 Run with: uv run python -m experiments.compare_baselines --model granite-4-h-tiny
+Add --sample to compare the runs on the 300-component sample.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from experiments.results import (
     format_comparison,
     get_code_version,
 )
-from experiments.targets import get_evaluation
+from experiments.sample import get_components
 from storage.database import Database, DatabaseError
 
 ALL = "All components"
@@ -34,11 +35,14 @@ WITHOUT_DEPENDENCIES = "Components whose files have no dependencies"
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True)
+    parser.add_argument(
+        "--sample", action="store_true", help="compare the runs on the 300-component sample"
+    )
     args = parser.parse_args()
     try:
         code_version = get_code_version()
         with Database(DATABASE_PATH) as database:
-            evaluation = get_evaluation(database)
+            evaluation, suffix = get_components(database, sample=args.sample)
             components = [item for items in evaluation.values() for item in items]
             independent = {
                 item.component_id
@@ -48,7 +52,7 @@ def main() -> int:
                 [
                     item
                     for items in score_run(
-                        database, f"baseline_{number}_{args.model}", evaluation
+                        database, f"baseline_{number}_{args.model}{suffix}", evaluation
                     ).values()
                     for item in items
                 ]
@@ -64,7 +68,7 @@ def main() -> int:
         return 1
 
     comparison = compare(first, second, independent)
-    name = f"comparison_{args.model}"
+    name = f"comparison_{args.model}{suffix}"
     data = {"scored_with_commit": code_version, "results": comparison}
     path = DATA_DIR / "results" / f"{name}.json"
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
