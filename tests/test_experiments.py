@@ -9,6 +9,7 @@ import pytest
 from evaluation.report import score_docstring, summarize, summarize_by_repository
 from evaluation.reference_metrics import ReferenceScores
 from experiments import generation, results, targets
+from writer import response
 from experiments.baseline_1 import run_baseline_1, score_run
 from experiments.baseline_2 import (
     create_context,
@@ -294,7 +295,7 @@ def test_saved_responses_can_be_read_again(database, components, monkeypatch):
     assert generation.read_saved_responses(database, "run") == 0
     assert database.get_docstrings("run") == before
 
-    monkeypatch.setattr(generation, "extract_docstring", lambda text: f"New: {text}")
+    monkeypatch.setattr(response, "extract_docstring", lambda text: f"New: {text}")
     assert generation.read_saved_responses(database, "run") == 2
     after = database.get_docstrings("run")
 

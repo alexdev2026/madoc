@@ -13,7 +13,7 @@ from llm.client import (
     ModelUnavailableError,
 )
 from storage.database import Database, GeneratedDocstring
-from writer.response import ResponseError, extract_docstring
+from writer.response import read_response
 
 # LM Studio must be set to run at least this many requests at once. Baseline 2
 # uses its own setting.
@@ -83,7 +83,7 @@ def read_saved_responses(database: Database, run_id: str) -> int:
     for result in database.get_docstrings(run_id).values():
         if result.response is None or result.finish_reason is None:
             continue
-        docstring, error = _read_response(result.response, result.finish_reason)
+        docstring, error = read_response(result.response, result.finish_reason)
         updated = replace(result, docstring=docstring, error=error)
         if updated != result:
             database.save_docstring(run_id, updated)
@@ -111,7 +111,7 @@ def _generate(
             request.component_id, request.input_hash, None, error=str(error)
         )
 
-    docstring, error_message = _read_response(response.text, response.finish_reason)
+    docstring, error_message = read_response(response.text, response.finish_reason)
     return GeneratedDocstring(
         component_id=request.component_id,
         input_hash=request.input_hash,
@@ -124,14 +124,3 @@ def _generate(
         reasoning_tokens=response.reasoning_tokens,
         seconds=response.seconds,
     )
-
-
-def _read_response(text: str, finish_reason: str) -> tuple[str | None, str | None]:
-    """Return the docstring in a response, or the reason it cannot be used."""
-    if finish_reason != "stop":
-        # It may have been cut off in the middle, so it is not used.
-        return None, f"the response did not finish: {finish_reason}"
-    try:
-        return extract_docstring(text), None
-    except ResponseError as error:
-        return None, str(error)

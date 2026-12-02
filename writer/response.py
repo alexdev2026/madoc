@@ -52,3 +52,18 @@ def _has_definition(text: str) -> bool:
         isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
         for node in body
     )
+
+
+def read_response(text: str, finish_reason: str) -> tuple[str | None, str | None]:
+    """Return the docstring in a response, or the reason it cannot be used.
+
+    The baselines and MADoc's writer both use this, so their results are read
+    in exactly the same way.
+    """
+    if finish_reason != "stop":
+        # It may have been cut off in the middle, so it is not used.
+        return None, f"the response did not finish: {finish_reason}"
+    try:
+        return extract_docstring(text), None
+    except ResponseError as error:
+        return None, str(error)

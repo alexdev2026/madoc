@@ -52,7 +52,11 @@ def split_file(
     if len(components) <= max_components:
         return [Chunk(source, tuple(c.component_id for c in components), 1, 1)]
 
-    lines = source.splitlines()
+    # Only "\n" ends a line, as in the metadata. str.splitlines() also splits
+    # on other characters, such as form feeds, which would move line numbers.
+    lines = source.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
     children = defaultdict(list)
     for component in components:
         children[component.parent_id].append(component)

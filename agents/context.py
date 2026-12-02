@@ -26,24 +26,31 @@ def component_name(component_id: str) -> str:
 
 
 def referenced_components(
-    metadata: FileMetadata, component_ids: Iterable[str] | None = None
+    metadata: FileMetadata,
+    component_ids: Iterable[str] | None = None,
+    *,
+    include_module: bool = True,
 ) -> dict[str, set[str]]:
     """The components of other files that some code refers to, by file ID.
 
-    Looks at module-level code, and at the given components (all of them if
-    None). A file is included, with an empty set, if only a variable or the
-    module itself is used.
+    Looks at the given components (all of them if None), and at module-level
+    code unless `include_module` is False. A file is included, with an empty
+    set, if only a variable or the module itself is used.
     """
     chosen = None if component_ids is None else set(component_ids)
     targets: list[Target] = []
-    for reference in metadata.references:
-        targets.extend(reference.targets)
+    if include_module:
+        for reference in metadata.references:
+            targets.extend(reference.targets)
     for component in metadata.components:
         if chosen is None or component.component_id in chosen:
             for reference in component.references:
                 targets.extend(reference.targets)
     for item in metadata.imports:
-        in_scope = item.scope_id is None or chosen is None or item.scope_id in chosen
+        if item.scope_id is None:
+            in_scope = include_module
+        else:
+            in_scope = chosen is None or item.scope_id in chosen
         if in_scope and item.resolution is not None:
             targets.extend(item.resolution.targets)
 
@@ -87,19 +94,26 @@ def render_dependencies(
     dependency_ids: Iterable[str],
     artifacts: Mapping[str, StoredFileArtifact | None],
     referenced: Mapping[str, set[str]],
+    *,
+    complete: bool = True,
 ) -> str:
     """Describe each dependency, giving details only for what is used.
 
     A dependency without an artifact has not been analysed yet. This happens
     for files in a cycle, and for dependencies that are left out of the order
     to break a cycle.
+
+    With `complete` False, only what is used is given: dependencies without an
+    artifact and the names of unused components are left out. The writer gets
+    this, as it must only see the records of what its target uses.
     """
     blocks = []
     for file_id in sorted(set(dependency_ids)):
         path = file_path(file_id)
         artifact = artifacts.get(file_id)
         if artifact is None:
-            blocks.append(f'<dependency path="{path}">\nNot analysed yet.\n</dependency>')
+            if complete:
+                blocks.append(f'<dependency path="{path}">\nNot analysed yet.\n</dependency>')
             continue
         used = _with_methods(artifact, referenced.get(file_id, set()))
         lines = [f'<dependency path="{path}">', f"Purpose: {artifact.purpose.strip()}"]
@@ -112,7 +126,7 @@ def render_dependencies(
             for item in artifact.components
             if item.component_id not in used
         ]
-        if others:
+        if others and complete:
             lines.append("Also defined: " + ", ".join(others))
         lines.append("</dependency>")
         blocks.append("\n".join(lines))
