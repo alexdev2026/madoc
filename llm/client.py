@@ -32,6 +32,18 @@ class ModelUnavailableError(ModelError):
     """LM Studio is not running, or the model is not loaded."""
 
 
+class ContextLimitError(ModelError):
+    """The input is longer than the loaded context. Nothing was cut off."""
+
+
+# How LM Studio says that an input does not fit. It rejects the request instead
+# of shortening the input.
+CONTEXT_LIMIT_MESSAGES = (
+    "greater than the context length",
+    "exceed_context_size",
+)
+
+
 @dataclass(frozen=True)
 class ModelSettings:
     """Everything that is sent with a request, apart from the messages."""
@@ -44,9 +56,18 @@ class ModelSettings:
     # Without this, some models think first. That is much slower, and uses up
     # the context.
     reasoning_effort: str = "none"
+    # An OpenAI-style "json_schema" response format, which makes the reply
+    # follow a schema. None for free text.
+    response_format: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        settings = asdict(self)
+        # Runs save these settings and must find exactly the same ones when they
+        # continue. Settings that are not used are left out, so that runs saved
+        # before they existed can still continue.
+        if settings["response_format"] is None:
+            del settings["response_format"]
+        return settings
 
 
 @dataclass(frozen=True)
@@ -71,11 +92,15 @@ class ModelClient:
         # Ignore proxy settings, which could send requests to another computer.
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def get_model_details(self, model: str) -> dict[str, Any]:
+    def get_model_details(
+        self, model: str, *, context_length: int | None = None
+    ) -> dict[str, Any]:
         """Return the details of a loaded model that can affect its results.
 
         A model that is not loaded is an error. Otherwise, LM Studio could load
-        it by itself with different settings.
+        it by itself with different settings. So is a model whose loaded context
+        is not `context_length`, if that is given. LM Studio can load a model
+        with less context than was asked for.
         """
         # Only LM Studio's own API shows which models are loaded.
         data = self._request("/models", base=self._url.removesuffix("/v1") + "/api/v0")
@@ -86,7 +111,26 @@ class ModelClient:
                 f"{model} is not loaded in LM Studio, which has loaded: "
                 f"{', '.join(loaded) or 'no models'}"
             )
-        return {key: models[model].get(key) for key in MODEL_DETAILS}
+        details = {key: models[model].get(key) for key in MODEL_DETAILS}
+        loaded = details["loaded_context_length"]
+        if context_length is not None and loaded != context_length:
+            raise ModelUnavailableError(
+                f"{model} is loaded with a context of {loaded} tokens, "
+                f"but it needs {context_length}"
+            )
+        return details
+
+    def embed(self, texts: list[str], model: str) -> list[list[float]]:
+        """Return one embedding for each text, in the same order."""
+        data = self._request("/embeddings", {"model": model, "input": texts})
+        try:
+            items = sorted(data["data"], key=lambda item: item["index"])
+            vectors = [item["embedding"] for item in items]
+        except (KeyError, TypeError) as error:
+            raise ModelError(f"unexpected response: {str(data)[:500]}") from error
+        if len(vectors) != len(texts):
+            raise ModelError(f"{len(vectors)} embeddings for {len(texts)} texts")
+        return vectors
 
     def generate(
         self, messages: list[dict[str, str]], settings: ModelSettings
@@ -128,6 +172,10 @@ class ModelClient:
                 data = json.load(response)
         except urllib.error.HTTPError as error:
             message = error.read().decode(errors="replace")[:500]
+            if any(text in message for text in CONTEXT_LIMIT_MESSAGES):
+                raise ContextLimitError(
+                    f"LM Studio error {error.code}: {message}"
+                ) from error
             raise ModelError(f"LM Studio error {error.code}: {message}") from error
         except TimeoutError as error:
             raise ModelError(f"no response after {self._timeout} seconds") from error

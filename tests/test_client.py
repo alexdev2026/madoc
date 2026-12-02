@@ -4,7 +4,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from llm.client import ModelClient, ModelError, ModelSettings, ModelUnavailableError
+from llm.client import (
+    ContextLimitError,
+    ModelClient,
+    ModelError,
+    ModelSettings,
+    ModelUnavailableError,
+)
 
 SETTINGS = ModelSettings(model="test-model")
 MESSAGES = [{"role": "user", "content": "Hello é"}]
@@ -128,3 +134,57 @@ def test_server_that_is_not_running_is_an_error():
 def test_only_this_computer_can_be_used(url):
     with pytest.raises(ValueError, match="not on this computer"):
         ModelClient(url)
+
+
+def test_response_format_is_sent_only_when_used(server):
+    server.reply = (200, json.dumps(REPLY).encode())
+    schema = {"type": "json_schema", "json_schema": {"name": "x", "schema": {}}}
+
+    ModelClient(server.url).generate(
+        MESSAGES, ModelSettings(model="test-model", response_format=schema)
+    )
+
+    assert json.loads(server.requests[0][1])["response_format"] == schema
+    # Saved runs compare these settings, so an unused one must not appear.
+    assert "response_format" not in SETTINGS.to_dict()
+    assert ModelSettings("m", response_format=schema).to_dict()["response_format"]
+
+
+def test_input_that_is_too_long_is_its_own_error(server):
+    message = (
+        b'{"error":"The number of tokens to keep from the initial prompt is '
+        b'greater than the context length."}'
+    )
+    server.reply = (400, message)
+
+    with pytest.raises(ContextLimitError, match="context length"):
+        ModelClient(server.url).generate(MESSAGES, SETTINGS)
+
+
+def test_loaded_context_must_be_the_one_needed(server):
+    models = [{"id": "test-model", "state": "loaded", "loaded_context_length": 8192}]
+    server.reply = (200, json.dumps({"data": models}).encode())
+    client = ModelClient(server.url)
+
+    assert client.get_model_details("test-model", context_length=8192)
+    with pytest.raises(ModelUnavailableError, match="8192 tokens, but it needs 131072"):
+        client.get_model_details("test-model", context_length=131072)
+
+
+def test_embed_keeps_the_order_of_the_texts(server):
+    data = [{"index": 1, "embedding": [0.5]}, {"index": 0, "embedding": [0.1]}]
+    server.reply = (200, json.dumps({"data": data}).encode())
+
+    vectors = ModelClient(server.url).embed(["a", "b"], "embedder")
+
+    assert vectors == [[0.1], [0.5]]
+    path, body = server.requests[0]
+    assert path == "/v1/embeddings"
+    assert json.loads(body) == {"model": "embedder", "input": ["a", "b"]}
+
+
+def test_embed_needs_one_vector_per_text(server):
+    server.reply = (200, json.dumps({"data": [{"index": 0, "embedding": [1]}]}).encode())
+
+    with pytest.raises(ModelError, match="1 embeddings for 2 texts"):
+        ModelClient(server.url).embed(["a", "b"], "embedder")

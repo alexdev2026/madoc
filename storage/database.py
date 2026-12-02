@@ -123,6 +123,43 @@ SCHEMA = (
         PRIMARY KEY (run_id, component_id)
     ) STRICT
     """,
+    # A worker's semantic artifact for one file, in one MADoc run. Whether a
+    # worker task is finished is decided from this table, so that the progress
+    # of a run cannot disagree with its results.
+    """
+    CREATE TABLE IF NOT EXISTS artifacts (
+        run_id TEXT NOT NULL REFERENCES runs ON DELETE CASCADE,
+        file_id TEXT NOT NULL,
+        artifact TEXT,  -- JSON. NULL if the worker failed.
+        error TEXT,
+        chunks INTEGER NOT NULL,  -- 1 if the file was analysed in one piece.
+        created_at TEXT NOT NULL,  -- UTC
+        PRIMARY KEY (run_id, file_id)
+    ) STRICT
+    """,
+    # Every request to a model in a MADoc run, including retries and failures.
+    # The efficiency results (tokens, time, calls, retries) come from here.
+    """
+    CREATE TABLE IF NOT EXISTS agent_calls (
+        call_id INTEGER PRIMARY KEY,
+        run_id TEXT NOT NULL REFERENCES runs ON DELETE CASCADE,
+        task_id TEXT NOT NULL,  -- Such as "worker:<file ID>".
+        role TEXT NOT NULL,
+        model TEXT NOT NULL,
+        attempt INTEGER NOT NULL,  -- 1 for the first try.
+        input_hash TEXT NOT NULL,
+        response TEXT,  -- NULL if the model did not reply.
+        error TEXT,
+        finish_reason TEXT,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        reasoning_tokens INTEGER,
+        seconds REAL,
+        waited_seconds REAL NOT NULL,  -- Waiting for memory before it was sent.
+        started_at TEXT NOT NULL  -- UTC
+    ) STRICT
+    """,
+    "CREATE INDEX IF NOT EXISTS agent_calls_by_run ON agent_calls (run_id, role)",
     "CREATE INDEX IF NOT EXISTS files_by_repository ON files (repository_id)",
     "CREATE INDEX IF NOT EXISTS failures_by_repository ON failures (repository_id)",
     "CREATE INDEX IF NOT EXISTS components_by_file ON components (file_id, position)",
@@ -159,6 +196,32 @@ class GeneratedDocstring:
     docstring: str | None  # None if there was an error.
     error: str | None = None
     response: str | None = None  # Exactly what the model wrote, if it replied.
+    finish_reason: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class StoredArtifact:
+    file_id: str
+    artifact: dict[str, Any] | None  # None if the worker failed.
+    error: str | None = None
+    chunks: int = 1
+
+
+@dataclass(frozen=True)
+class AgentCall:
+    task_id: str
+    role: str
+    model: str
+    attempt: int
+    input_hash: str
+    waited_seconds: float
+    started_at: str  # UTC, in ISO format.
+    response: str | None = None
+    error: str | None = None
     finish_reason: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
@@ -430,7 +493,82 @@ class Database:
         except sqlite3.Error as error:
             raise DatabaseError(str(error)) from error
 
+    def save_artifact(self, run_id: str, result: StoredArtifact) -> None:
+        """Save one file's artifact, replacing any earlier one in the run."""
+        artifact = None if result.artifact is None else _to_json(result.artifact)
+        try:
+            with self._transaction(write=True):
+                self._connection.execute(
+                    "INSERT OR REPLACE INTO artifacts VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        run_id,
+                        result.file_id,
+                        artifact,
+                        _replace_surrogates(result.error),
+                        result.chunks,
+                        datetime.now(UTC).isoformat(timespec="seconds"),
+                    ),
+                )
+        except sqlite3.Error as error:
+            raise DatabaseError(str(error)) from error
+
+    def save_agent_call(self, run_id: str, call: AgentCall) -> None:
+        values = {key: _replace_surrogates(value) for key, value in asdict(call).items()}
+        try:
+            with self._transaction(write=True):
+                self._connection.execute(
+                    """
+                    INSERT INTO agent_calls (
+                        run_id, task_id, role, model, attempt, input_hash,
+                        response, error, finish_reason, input_tokens,
+                        output_tokens, reasoning_tokens, seconds, waited_seconds,
+                        started_at
+                    ) VALUES (
+                        :run_id, :task_id, :role, :model, :attempt, :input_hash,
+                        :response, :error, :finish_reason, :input_tokens,
+                        :output_tokens, :reasoning_tokens, :seconds,
+                        :waited_seconds, :started_at
+                    )
+                    """,
+                    {"run_id": run_id, **values},
+                )
+        except sqlite3.Error as error:
+            raise DatabaseError(str(error)) from error
+
     # Looking things up
+
+    def get_artifacts(self, run_id: str) -> dict[str, StoredArtifact]:
+        """Return a run's artifacts so far, by file ID."""
+        with self._transaction():
+            self._get_row("runs", "run_id", run_id)
+            rows = self._connection.execute(
+                "SELECT * FROM artifacts WHERE run_id = ? ORDER BY file_id",
+                (run_id,),
+            ).fetchall()
+        return {
+            row["file_id"]: StoredArtifact(
+                file_id=row["file_id"],
+                artifact=None if row["artifact"] is None else json.loads(row["artifact"]),
+                error=row["error"],
+                chunks=row["chunks"],
+            )
+            for row in rows
+        }
+
+    def get_agent_calls(self, run_id: str) -> list[AgentCall]:
+        """Return a run's calls in the order they were saved."""
+        with self._transaction():
+            self._get_row("runs", "run_id", run_id)
+            rows = self._connection.execute(
+                "SELECT * FROM agent_calls WHERE run_id = ? ORDER BY call_id",
+                (run_id,),
+            ).fetchall()
+        calls = []
+        for row in rows:
+            values = dict(row)
+            del values["run_id"], values["call_id"]
+            calls.append(AgentCall(**values))
+        return calls
 
     def get_run_details(self, run_id: str) -> dict[str, Any]:
         return json.loads(self._get_row("runs", "run_id", run_id)["details"])

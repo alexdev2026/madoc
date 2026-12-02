@@ -11,10 +11,12 @@ from preprocessing.metadata import metadata_from_dict
 from preprocessing.pipeline import process_repository
 from storage.database import (
     SCHEMA_VERSION,
+    AgentCall,
     Database,
     DatabaseError,
     GeneratedDocstring,
     RecordNotFoundError,
+    StoredArtifact,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "imports"
@@ -351,8 +353,8 @@ def test_later_work_is_kept_when_saving_again(repo, path, database):
     connection = sqlite3.connect(path)
     connection.execute("PRAGMA foreign_keys = ON")
     for table, key, parent in [
-        ("artifacts", "file_id", "files"),
-        ("docstrings", "component_id", "components"),
+        ("example_artifacts", "file_id", "files"),
+        ("example_docstrings", "component_id", "components"),
     ]:
         connection.execute(
             f"CREATE TABLE {table} ({key} TEXT REFERENCES {parent} ON DELETE CASCADE)"
@@ -366,8 +368,8 @@ def test_later_work_is_kept_when_saving_again(repo, path, database):
     database.save(repo.process(only="pkg/a.py"))
 
     assert "B(2)" in database.get_cleaned_source("demo::pkg/a.py")
-    assert len(read_rows(path, "SELECT * FROM artifacts")) == 4
-    assert sorted(read_rows(path, "SELECT * FROM docstrings")) == sorted(
+    assert len(read_rows(path, "SELECT * FROM example_artifacts")) == 4
+    assert sorted(read_rows(path, "SELECT * FROM example_docstrings")) == sorted(
         read_rows(path, "SELECT component_id FROM components")
     )
 
@@ -629,3 +631,66 @@ def test_file_that_is_not_a_database_is_an_error(path):
 
     with pytest.raises(DatabaseError, match="cannot open"):
         Database(path)
+
+
+# MADoc runs
+
+
+def test_artifacts(database):
+    database.create_run("madoc", "madoc_d", {"model": "a"})
+    artifact = StoredArtifact("demo::a.py", {"purpose": "Do things é", "components": []})
+    failed = StoredArtifact("demo::b.py", None, error="invalid JSON", chunks=3)
+    database.save_artifact("madoc", artifact)
+    database.save_artifact("madoc", failed)
+
+    assert database.get_artifacts("madoc") == {
+        "demo::a.py": artifact,
+        "demo::b.py": failed,
+    }
+
+    retried = StoredArtifact("demo::b.py", {"purpose": "Fixed", "components": []})
+    database.save_artifact("madoc", retried)
+    assert database.get_artifacts("madoc")["demo::b.py"] == retried
+
+
+def test_agent_calls_keep_every_attempt(database):
+    database.create_run("madoc", "madoc_d", {"model": "a"})
+    first = AgentCall(
+        task_id="worker:demo::a.py",
+        role="worker",
+        model="gemma-4-e4b",
+        attempt=1,
+        input_hash="abc",
+        waited_seconds=0.5,
+        started_at="2026-12-01T00:00:00+00:00",
+        error="invalid JSON",
+        response="{",
+        finish_reason="stop",
+        input_tokens=100,
+        output_tokens=1,
+        reasoning_tokens=0,
+        seconds=2.0,
+    )
+    second = AgentCall(
+        "worker:demo::a.py", "worker", "gemma-4-e4b", 2, "abc", 0.0,
+        "2026-12-01T00:00:03+00:00", response="{}",
+    )
+    database.save_agent_call("madoc", first)
+    database.save_agent_call("madoc", second)
+
+    assert database.get_agent_calls("madoc") == [first, second]
+
+
+def test_madoc_results_need_a_run_and_go_with_it(database):
+    with pytest.raises(DatabaseError, match="FOREIGN KEY"):
+        database.save_artifact("missing", StoredArtifact("a", None))
+    with pytest.raises(RecordNotFoundError):
+        database.get_artifacts("missing")
+    with pytest.raises(RecordNotFoundError):
+        database.get_agent_calls("missing")
+
+    database.create_run("madoc", "madoc_d", {})
+    database.save_artifact("madoc", StoredArtifact("a", None))
+    database._connection.execute("DELETE FROM runs WHERE run_id = 'madoc'")
+    rows = database._connection.execute("SELECT COUNT(*) FROM artifacts").fetchone()
+    assert rows[0] == 0
