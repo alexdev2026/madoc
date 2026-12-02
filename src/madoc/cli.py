@@ -5,6 +5,8 @@
     madoc check SPEC             index contract + conformance kits on every component the spec names
     madoc check-index INDEX.json
     madoc stub-index ROOT --repo-id ID --out DIR    index.json + references.json from the STUB preprocessor
+    madoc evaluate EXPORT_DIR... [--out report.json]  SKELETON evaluation (stand-in for the real one)
+    madoc mock-llm [--port 1234]                    mock OpenAI-compatible server (no GPU needed)
 
 ``--dry-run`` swaps the spec's agents, policies and store for the fake agents
 and uses a throwaway journal: no LLM is called, but planning, budgets and
@@ -60,10 +62,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--include", action="append", help="glob relative to ROOT (repeatable), default **/*.py")
     p.add_argument("--source-root", action="append", help="e.g. src (repeatable), default: none")
 
+    p = sub.add_parser("evaluate", help="SKELETON evaluation of one or more export directories")
+    p.add_argument("runs", type=Path, nargs="+")
+    p.add_argument("--out", type=Path, help="also write the full report as JSON")
+
+    p = sub.add_parser("mock-llm", help="serve a mock OpenAI-compatible API until Ctrl-C")
+    p.add_argument("--port", type=int, default=1234)
+    p.add_argument("--context-chars", type=int, help="reject prompts longer than this (emulated context window)")
+
     args = parser.parse_args(argv)
     try:
         return {"run": _run, "export": _export, "check": _check, "check-index": _check_index,
-                "stub-index": _stub_index}[args.command](args)
+                "stub-index": _stub_index, "evaluate": _evaluate, "mock-llm": _mock_llm}[args.command](args)
     except (SpecError, IndexFormatError, InvalidIndexError, ResumeMismatch, ValueError) as e:
         print(f"madoc {args.command}: {e}", file=sys.stderr)
         return 2
@@ -190,6 +200,32 @@ def _stub_index(args: argparse.Namespace) -> int:
     paths = save_preprocess_result(res, args.out)
     print(f"{len(res.index.files)} files, {len(res.index.components)} components "
           f"({len(res.index.eligible_components())} eligible) -> {paths['index']}, {paths['references']}")
+    return 0
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    from madoc.skeletons.evaluate import evaluate, format_report
+
+    report = evaluate(args.runs)
+    print(format_report(report))
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return 0
+
+
+def _mock_llm(args: argparse.Namespace) -> int:
+    import time
+
+    from madoc.testing.mock_llm import MockLLMServer
+
+    server = MockLLMServer(port=args.port, context_chars=args.context_chars).start()
+    print(f"mock LLM at {server.base_url} (Ctrl-C to stop)", flush=True)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        server.stop()
     return 0
 
 
