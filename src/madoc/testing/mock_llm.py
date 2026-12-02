@@ -18,6 +18,7 @@ Fault injection:
   * ``faults``: list consumed one per request; each is a dict with any of
     ``status`` (HTTP error code), ``error`` (error message), ``content`` (raw
     reply content), ``delay_s``, ``finish_reason``.
+  * ``delay_s``: added to every chat request (emulates generation time).
   * ``context_chars``: reject prompts longer than this many characters with an
     LM Studio-style "context length" error (emulates the loaded context window).
 """
@@ -58,8 +59,9 @@ def instance_of(schema: dict[str, Any], name: str = "value") -> Any:
 class MockLLMServer:
     def __init__(self, *, host: str = "127.0.0.1", port: int = 0, model: str = "mock-model",
                  reply_text: str = "Mock docstring describing the target.", faults: list[dict] | None = None,
-                 context_chars: int | None = None) -> None:
+                 context_chars: int | None = None, delay_s: float = 0.0) -> None:
         self.model, self.reply_text, self.context_chars = model, reply_text, context_chars
+        self.delay_s = delay_s  # added to every chat request (emulates generation time)
         self.faults = list(faults or [])
         self.requests: list[dict[str, Any]] = []
         self._lock = threading.Lock()
@@ -118,8 +120,8 @@ class MockLLMServer:
         with self._lock:
             self.requests.append(body)
             fault = self.faults.pop(0) if self.faults else {}
-        if fault.get("delay_s"):
-            time.sleep(fault["delay_s"])
+        if fault.get("delay_s") or self.delay_s:
+            time.sleep(fault.get("delay_s", 0.0) + self.delay_s)
         if "status" in fault:
             return fault["status"], {"error": {"message": fault.get("error", "injected failure")}}
         prompt = "".join(str(m.get("content", "")) for m in body.get("messages", []))

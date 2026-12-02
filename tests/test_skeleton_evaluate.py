@@ -59,3 +59,24 @@ def test_evaluate_needs_components(tmp_path, repo, cfg):
     export_run(RunJournal(tmp_path / "j.sqlite"), "r", tmp_path / "plain")
     with pytest.raises(ValueError, match="components.jsonl"):
         evaluate([tmp_path / "plain"])
+
+
+EXAMPLES = __import__("pathlib").Path(__file__).parent.parent / "examples"
+
+
+def test_skeleton_example_specs_end_to_end(tmp_path, capsys):
+    """Every skeleton example spec: check -> run -> evaluate, over HTTP against the mock server."""
+    from madoc.testing.mock_llm import MockLLMServer
+
+    names = ["baseline_1", "baseline_2", "madoc_d", "madoc_r"]
+    with MockLLMServer() as llm:
+        for name in names:
+            text = (EXAMPLES / f"skeleton_{name}.toml").read_text()
+            text = text.replace("http://localhost:1234/v1", llm.base_url).replace('"data/', f'"{EXAMPLES}/data/')
+            spec = tmp_path / f"{name}.toml"
+            spec.write_text(text)
+            assert main(["check", str(spec)]) == 0, capsys.readouterr().out
+            assert main(["run", str(spec), "--run-id", name]) == 0
+    report = evaluate([tmp_path / "runs" / "exports" / n for n in names])
+    assert [r["system"] for r in report["runs"]] == names
+    assert all(r["completion"] == 1.0 for r in report["runs"])

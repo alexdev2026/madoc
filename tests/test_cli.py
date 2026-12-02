@@ -171,3 +171,18 @@ def test_example_specs_load(name):
 def test_fake_example_specs_dry_run(name, capsys):
     assert main(["run", str(EXAMPLES / name), "--dry-run"]) == 0
     assert '"finished": true' in capsys.readouterr().out
+
+
+def test_spec_dir_placeholder_and_store_check_target(workspace, capsys):
+    root, spec = workspace
+    s = spec('[store]\nfactory = "madoc.skeletons.store:SQLiteArtifactStore"\n'
+             'options = { path = "{spec_dir}/runs/store.sqlite", namespace = "real" }\n')
+    loaded = load_spec(s)
+    assert loaded.store.options["path"] == f"{root}/runs/store.sqlite" and loaded.store_check is None
+    assert main(["check", str(s)]) == 0
+    assert "store: not checked" in capsys.readouterr().out
+    s.write_text(s.read_text() + 'check_options = { path = "{spec_dir}/runs/check.sqlite", namespace = "t" }\n')
+    for _ in range(2):  # repeatable on the same check target
+        assert main(["check", str(s)]) == 0
+        assert "artifact store: OK" in capsys.readouterr().out
+    assert not (root / "runs" / "store.sqlite").exists()  # the real store was never touched by check

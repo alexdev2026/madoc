@@ -1,0 +1,19 @@
+# SKELETON components over an OpenAI-compatible server at localhost:1234.
+#   no GPU:     madoc mock-llm            (in another terminal; MODEL-ID is ignored)
+#   LM Studio:  lms server start          (set model = the id from /v1/models)
+#   then:       madoc check examples/skeleton_baseline_2.toml  &&  madoc run examples/skeleton_baseline_2.toml --run-id skel-baseline_2
+journal = "runs/skeleton.sqlite"
+export_dir = "runs/exports"
+
+[index]
+path = "data/itsdangerous/index.json"
+references = "data/itsdangerous/references.json"
+
+[config]
+mode = "baseline_2"
+context_window = 32768        # = the context length the model is loaded with
+max_concurrency = 4           # = LM Studio "Max Concurrent Predictions"
+
+[agents.writer]
+factory = "madoc.skeletons.agents:SkeletonWriter"
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID", max_tokens = 1024 }   # = writer_output_tokens

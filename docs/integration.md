@@ -125,6 +125,11 @@ the protocol methods.
   - `get_artifact` returns an artifact equal to the one stored, or `None`.
 - Both are called from several threads.
 - **Check:** `check_store(lambda: MyStore(test_collection), persistent=True)`.
+  The kit writes a few artifacts under unique made-up file IDs, so it can be
+  repeated on the same collection. Never point it at real run data.
+- In a spec, `[store].check_options` names the test target that `madoc check`
+  uses. Without it, the store isn't checked, and `madoc check` never builds the
+  run's real store.
 
 ## 4. MADoc-R policies
 
@@ -215,7 +220,46 @@ Run-spec keys:
 | `[counter]` | optional token counter |
 
 Each component table takes `factory = "module:attr"` and `options = {...}`.
-Unknown keys are errors. Relative paths are resolved against the spec file.
+`[store]` also accepts `check_options` (the test target for `madoc check`).
+Unknown keys are errors.
+
+**Paths:** the spec's own path keys are resolved against the spec file. Inside
+`options`, write `{spec_dir}/...`; otherwise a relative path is relative to the
+current directory.
+
+## 7. Skeletons: stand-ins for every teammate's piece
+
+`src/madoc/skeletons/` holds deliberately simple stand-ins. Each passes its
+conformance kit and is wired in through a spec exactly as the real
+implementation will be. Replace them; don't grow them.
+
+| Stand-in for | Skeleton | Spec factory |
+|---|---|---|
+| LLM client (shared by the agents) | `skeletons.llm.ChatClient` (OpenAI-compatible, typed errors, structured output) | used by the agents and policies below |
+| Worker / writer / reducer | `skeletons.agents.SkeletonWorker` / `SkeletonWriter` / `SkeletonReducer` | `madoc.skeletons.agents:SkeletonWriter` etc. |
+| Qdrant store | `skeletons.store.SQLiteArtifactStore` (persistent, namespaced) | `madoc.skeletons.store:SQLiteArtifactStore` |
+| MADoc-R | `skeletons.policies.LLMScheduler`, `WritersFirstScheduler`, `TierCapContextPolicy` | `madoc.skeletons.policies:...` |
+| Evaluation | `skeletons.evaluate` (completion, cost, robustness, retrieval P/R, token F1, ROUGE-L) | `madoc evaluate DIR...` |
+| Preprocessor | the stub preprocessor | `madoc stub-index` |
+
+**Without a GPU**, run all four systems end to end against the mock server:
+
+```
+madoc mock-llm                                    # terminal 1: mock server on :1234
+madoc check examples/skeleton_madoc_d.toml        # terminal 2
+for s in baseline_1 baseline_2 madoc_d madoc_r; do
+  madoc run examples/skeleton_$s.toml --run-id skel-$s
+done
+madoc evaluate examples/runs/exports/skel-{baseline_1,baseline_2,madoc_d,madoc_r}
+```
+
+**With LM Studio:** `lms server start`, load a model, set `model = "<id from
+/v1/models>"` and `context_window` in the spec, then run the same commands.
+`madoc mock-llm --context-chars N` emulates a small context window, to exercise
+the overflow → shrink → CONTEXT_LIMIT path.
+
+**When a teammate delivers:** point the spec's `factory` at their class, run
+`madoc check`, then `madoc run`. Nothing in the orchestrator changes.
 
 ## Open contract decisions (Batch B)
 

@@ -189,6 +189,21 @@ contradictions.
   the mock server's context-window emulation.
   *Fix:* if the shrunk context equals the original, go straight to CONTEXT_LIMIT.
 
+## Found while building the skeletons
+
+- **[fixed]** Relative paths inside factory `options` resolved against the current directory,
+  not the spec file. The spec now offers an explicit `{spec_dir}` placeholder.
+- **[fixed]** `madoc check` ran the store kit against the run's real store and namespace, and
+  constructed that store. It now builds no real store, and checks the store only against
+  `[store].check_options`. The kit uses unique file IDs, so it is safe to repeat.
+- **[open, evaluation]** Retrieval ground truth: MADoc-D's tier 3 (callees at depth 2) is extra
+  context that `madoc_d_tier1` doesn't list, so the skeleton evaluator scores MADoc-D at
+  precision 0.84 and recall 1.0 on itsdangerous. Which relations count as relevant is the
+  evaluation team's decision; `components.jsonl` exports the raw relations for that.
+- **[note]** `LLMScheduler` runs on the main thread, so each LLM scheduling decision pauses
+  dispatch. That's acceptable for a skeleton. A real MADoc-R scheduler that is slower than the
+  agents will throttle the run; this is worth measuring (session wall time vs decisions).
+
 ## Status after implementation (phase 3)
 
 - Full suite: 155 passed, 8 runs in a row. The four concurrency-sensitive executor tests passed

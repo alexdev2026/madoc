@@ -41,7 +41,9 @@ context -> journal -> executor -> metrics). Run the matching test file after eac
     src/madoc/testing/conformance.py  conformance kits teammates run on their components
     docs/integration.md       how each teammate's component plugs in
     docs/review_notes.md      review findings, deviations, open decisions
-    examples/                 runnable fake-agent specs + a template for real agents
+    examples/                 runnable fake-agent and skeleton specs + a template for real agents
+    src/madoc/skeletons/      STAND-INS for teammates' parts (LLM client, agents, store, policies, evaluation)
+    src/madoc/testing/mock_llm.py  mock OpenAI-compatible server (`madoc mock-llm`)
     src/madoc/preprocess/     stub preprocessor for tests (done, replaceable)
     src/madoc/testing/        fake agents + synthetic index builders (done)
     tests/                    spec tests; fixtures/repos has vendored itsdangerous + synthetic repos

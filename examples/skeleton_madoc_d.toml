@@ -1,0 +1,32 @@
+# SKELETON components over an OpenAI-compatible server at localhost:1234.
+#   no GPU:     madoc mock-llm            (in another terminal; MODEL-ID is ignored)
+#   LM Studio:  lms server start          (set model = the id from /v1/models)
+#   then:       madoc check examples/skeleton_madoc_d.toml  &&  madoc run examples/skeleton_madoc_d.toml --run-id skel-madoc_d
+journal = "runs/skeleton.sqlite"
+export_dir = "runs/exports"
+
+[index]
+path = "data/itsdangerous/index.json"
+references = "data/itsdangerous/references.json"
+
+[config]
+mode = "madoc_d"
+context_window = 32768        # = the context length the model is loaded with
+max_concurrency = 4           # = LM Studio "Max Concurrent Predictions"
+
+[agents.worker]
+factory = "madoc.skeletons.agents:SkeletonWorker"
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID", max_tokens = 4096 }   # = worker_output_tokens
+
+[agents.reducer]
+factory = "madoc.skeletons.agents:SkeletonReducer"
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID", max_tokens = 2048 }   # = reducer_output_tokens
+
+[agents.writer]
+factory = "madoc.skeletons.agents:SkeletonWriter"
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID", max_tokens = 1024 }   # = writer_output_tokens
+
+[store]
+factory = "madoc.skeletons.store:SQLiteArtifactStore"
+options = { path = "{spec_dir}/runs/artifacts.sqlite", namespace = "skel-madoc_d" }   # one namespace per run
+check_options = { path = "{spec_dir}/runs/store-check.sqlite", namespace = "check" }  # `madoc check` only

@@ -69,6 +69,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = sub.add_parser("mock-llm", help="serve a mock OpenAI-compatible API until Ctrl-C")
     p.add_argument("--port", type=int, default=1234)
     p.add_argument("--context-chars", type=int, help="reject prompts longer than this (emulated context window)")
+    p.add_argument("--delay-s", type=float, default=0.0, help="seconds added to every request")
 
     args = parser.parse_args(argv)
     try:
@@ -162,7 +163,7 @@ def _check(args: argparse.Namespace) -> int:
     from madoc.testing import conformance as kit
 
     spec = load_spec(args.spec)
-    parts = build_parts(spec, with_references=True)
+    parts = build_parts(spec, with_references=True, with_store=False)  # never touch the run's real store
     problems = check_index(parts.index)
     print(f"index {spec.index}: {'OK' if not problems else f'{len(problems)} PROBLEM(S)'}")
     for p in problems[:50]:
@@ -172,8 +173,11 @@ def _check(args: argparse.Namespace) -> int:
         reports.append(kit.check_worker(parts.agents.worker, counter=parts.counter))
     if parts.agents.reducer is not None:
         reports.append(kit.check_reducer(parts.agents.reducer, counter=parts.counter))
-    if spec.store is not None:
-        reports.append(kit.check_store(spec.store.build))
+    if spec.store_check is not None:  # never the run's real store: the kit needs an empty target it writes to
+        target = spec.store_check
+        reports.append(kit.check_store(target.build, persistent=True))
+    elif spec.store is not None:
+        print("store: not checked (add [store].check_options pointing at an empty TEST collection)")
     if parts.policy is not None:
         reports.append(kit.check_scheduling_policy(parts.policy))
     if parts.context_policy is not None:
@@ -219,7 +223,7 @@ def _mock_llm(args: argparse.Namespace) -> int:
 
     from madoc.testing.mock_llm import MockLLMServer
 
-    server = MockLLMServer(port=args.port, context_chars=args.context_chars).start()
+    server = MockLLMServer(port=args.port, context_chars=args.context_chars, delay_s=args.delay_s).start()
     print(f"mock LLM at {server.base_url} (Ctrl-C to stop)", flush=True)
     try:
         while True:

@@ -347,16 +347,20 @@ def check_reducer(reducer: Any, *, counter: TokenCounter | None = None) -> Confo
 
 def check_store(make_store: Callable[[], ArtifactStore], *, persistent: bool = False,
                 concurrency: int = 8) -> ConformanceReport:
-    """``make_store()`` must return a store over an EMPTY test collection. With
-    ``persistent=True`` a second ``make_store()`` must see earlier writes (use a
-    factory that reconnects to the same collection)."""
+    """``make_store()`` must return a store over a TEST collection (the kit writes
+    a few artifacts under unique, made-up file ids; never point it at real run
+    data). With ``persistent=True`` a second ``make_store()`` must see earlier
+    writes (use a factory that reconnects to the same collection)."""
+    import uuid
+
     report = ConformanceReport("artifact store")
     store = make_store()
+    prefix = f"check-{uuid.uuid4().hex[:12]}::"  # unique per check: repeatable on the same collection
     index = sample_index()
-    art = dataclasses.replace(_sample_artifact(index, f"{REPO}::shapes.py"), uncertainties=("u1",),
-                              metadata={"missing_components": ["x"], "chunks": 2})
+    art = dataclasses.replace(_sample_artifact(index, f"{REPO}::shapes.py"), file_id=f"{prefix}shapes.py",
+                              uncertainties=("u1",), metadata={"missing_components": ["x"], "chunks": 2})
     if store.get_artifact(art.file_id) is not None:
-        report.problems.append("get_artifact on an empty store must return None (is the collection empty?)")
+        report.problems.append("get_artifact for a never-written file_id must return None")
     store.put_artifact(art)
     if store.get_artifact(art.file_id) != art:
         report.problems.append("get_artifact does not return an artifact equal to the one put "
@@ -368,11 +372,11 @@ def check_store(make_store: Callable[[], ArtifactStore], *, persistent: bool = F
     if store.get_artifact(art.file_id) != newer:
         report.problems.append("put_artifact must upsert by file_id (latest write wins, idempotent)")
     report.checks.append("idempotent upsert by file_id")
-    if store.get_artifact(f"{REPO}::missing.py") is not None:
+    if store.get_artifact(f"{prefix}missing.py") is not None:
         report.problems.append("get_artifact for an unknown file_id must return None")
 
     def worker(i: int) -> bool:
-        a = dataclasses.replace(art, file_id=f"{REPO}::t{i}.py", purpose=f"p{i}")
+        a = dataclasses.replace(art, file_id=f"{prefix}t{i}.py", purpose=f"p{i}")
         store.put_artifact(a)
         return store.get_artifact(a.file_id) == a and store.get_artifact(art.file_id) == newer
 
