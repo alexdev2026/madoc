@@ -71,9 +71,10 @@ def main() -> int:
     ap.add_argument("--loaded", nargs="*", default=["gemma-4-e4b=131072", "gemma-4-e2b=131072",
                                                      "qwen3.5-4b=262144"],
                     help="identifier=context for /api/v0/models")
+    ap.add_argument("--model", default="mock-model", help="the id /v1/models reports (as vllm --served-model-name)")
     args = ap.parse_args()
     loaded = {k: int(v) for k, v in (x.split("=", 1) for x in args.loaded)}
-    with TeamMockServer(port=args.port, delay_s=args.delay_s, loaded=loaded) as srv:
+    with TeamMockServer(port=args.port, delay_s=args.delay_s, loaded=loaded, model=args.model) as srv:
         print(f"team mock LM Studio at {srv.base_url} (Ctrl-C to stop)", flush=True)
         try:
             while True:
