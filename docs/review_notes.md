@@ -241,3 +241,74 @@ contradictions.
   inside their dependency closure (b2, b3).
 - A policy's valid context choice is reordered into candidate order, so MADoc-R and MADoc-D differ
   only in *which* items they pick, not in order.
+
+## Integrating the teammates' worker and writer (Dec 2026)
+
+Decision: their agents are the reference. The orchestrator was changed to fit
+them, protected files included (authorised). Each change is listed here.
+
+**Contract and orchestrator changes**
+- `WorkerRequest`/`WriterRequest.artifacts`: the dependency artifacts a task may
+  read. `ContextKind` gains `"file_artifact"`.
+- `context_owner = "agent"`:
+  - their agents build their own prompts, split files (≤12 components per part)
+    and reduce long dependency context;
+  - the orchestrator does no chunking, no passthrough contraction and no budget
+    enforcement;
+  - a `ContextOverflowError` becomes CONTEXT_LIMIT with no retry.
+- Writers read whole files, as theirs do. A writer depends on the files its
+  component refers to (their `referenced_components`, given in
+  `metadata["reads_files"]`). Workers run only for those files and the files
+  they depend on. On the sample this is exactly the 388 files their worker run
+  explained, out of 569 in the full dependency closure.
+- `worker_retry_missing = false` for their worker, which already re-asks once
+  for components it left out.
+- `index_check`: definitions nested inside functions or methods are now valid
+  components. Their preprocessor records them, and a ChatDev sample target is one.
+- Manifests record the artifacts each agent *actually looked up*, not what the
+  orchestrator offered.
+
+**Differences that remain (by design)**
+- **Cycles.** Their fixed-order run handles the files of a dependency cycle one
+  after another, so later files see records of earlier ones. MADoc-D runs a
+  cycle's files without peer records: a cycle is one group, and its workers
+  see only prerequisites outside it. Their order depends on the iteration
+  order; ours does not.
+- **Retries.** Their functions swallow model errors and never retry. The
+  adapter maps their error strings back to types:
+  - "context limit" becomes ContextOverflowError;
+  - a call that got no response becomes a transient error, retried 3 times with
+    10 s backoff;
+  - an unusable reply becomes a final failure, as in their runs.
+- **Platform.** MLX is macOS-only. On the CloudLab node the same models run as
+  GGUF Q4_K_M under llama.cpp, so all systems are re-run there (see
+  `docs/cloudlab.md`).
+
+**Findings in their code and data (to raise with them)**
+1. Their database (`data/madoc.db`) stores the original docstrings next to the
+   cleaned sources. They are cleared before any prompt, and a test checks that no
+   reference docstring reaches a request. Still, one wrong query would leak them.
+2. Their cleaner removes blank lines, so line ranges differ from the original
+   files. The itsdangerous IDs match the vendored fixture (our 72 ⊂ theirs), but
+   the line numbers don't.
+3. Their tables count unusable docstrings as failures. Errors are recorded only
+   as strings, which our adapter has to parse ("context limit", "no response").
+   A typed error field would be more robust.
+4. `lms load --parallel` (used by their loader) and per-slot context
+   behaviour are not in LM Studio's documentation. `scripts/team/load_models.sh`
+   falls back if the flag is refused, and `madoc_agents.team_probe` checks that
+   long prompts are read whole under parallel load.
+5. `MemoryBudget` (22 GiB) assumes Apple unified memory. On a GPU it should be
+   effectively off: set `MADOC_TEAM_MEMORY_GIB`.
+6. Their packages `writer` and `chunker` use PEP 695 `type` statements, which
+   need Python ≥ 3.12. They pin 3.14.
+7. Their project is also named `madoc` (pyproject). Installing both
+   projects in one environment would clash. We use their source on `sys.path`
+   plus a separate locked environment for scoring.
+8. The Dataset/Evaluation folder uses a different setup:
+   - model: Qwen2.5-Coder-7B with 16k context and 512 output tokens;
+   - sample: 30 MetaGPT components;
+   - its own preprocessor.
+
+   Which sample and preprocessor are final? We use the Worker+Writer team's
+   database and 300-component sample, which their evaluation code also scores.
