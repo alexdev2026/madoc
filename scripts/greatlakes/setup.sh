@@ -29,11 +29,20 @@ step "Orchestrator + their scoring environment, indexes, tests"
 bash madoc-orchestrator/scripts/team/prepare.sh "$MADOC_HOME/team"   # builds all indexes, then tests
 
 step "vLLM (Python 3.12) in $MADOC_HOME/vllm-venv"
+# vLLM compiles small GPU kernels (Triton) at startup, which needs Python's C headers
+# (Python.h). The cluster's /usr/bin/python3.12 has none, so use uv's own Python build,
+# which ships them; a venv made from the system Python is rebuilt.
+has_headers() { vllm-venv/bin/python -c 'import sysconfig, os, sys; sys.exit(not os.path.isfile(os.path.join(sysconfig.get_paths()["include"], "Python.h")))' 2>/dev/null; }
+if [ -x vllm-venv/bin/python ] && ! has_headers; then
+  echo "  vllm-venv uses a Python without C headers; rebuilding it (cached packages make this quick)"
+  rm -rf vllm-venv
+fi
 if [ ! -x vllm-venv/bin/vllm ]; then
-  uv venv --python 3.12 vllm-venv
+  UV_PYTHON_PREFERENCE=only-managed uv venv --python 3.12 vllm-venv
   VIRTUAL_ENV="$MADOC_HOME/vllm-venv" uv pip install "vllm>=0.19" "transformers>=5.5" "huggingface_hub[cli]"
 fi
 vllm-venv/bin/python -c "import vllm, transformers; print('vllm', vllm.__version__, 'transformers', transformers.__version__)"
+has_headers && echo "  Python.h found (needed by vLLM's kernel compiler)" || { echo "Python.h missing in vllm-venv" >&2; exit 1; }
 
 step "Models (bf16, from Hugging Face) -> $HF_HOME, and their tokenizers -> $MADOC_HOME/tokenizers"
 # The Python library, not the `hf` command, whose options and output change between versions.

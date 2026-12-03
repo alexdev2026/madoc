@@ -52,12 +52,14 @@ trap cleanup EXIT
 serve() {  # GPU PORT MODEL NAME CONTEXT PARALLEL MEMORY_FRACTION
   CUDA_VISIBLE_DEVICES=$1 "$VLLM" serve "$3" --served-model-name "$4" --port "$2" --host 127.0.0.1 \
       --max-model-len "$5" --max-num-seqs "$6" --gpu-memory-utilization "$7" --seed 0 \
-      --limit-mm-per-prompt '{"image": 0, "audio": 0}' > "$LOGS/vllm-$4.log" 2>&1 &
+      --limit-mm-per-prompt '{"image": 0, "audio": 0, "video": 0}' > "$LOGS/vllm-$4.log" 2>&1 &
   PIDS+=($!)
 }
-wait_up() {  # PORT NAME
+wait_up() {  # PORT NAME   (the server started last)
+  local pid="${PIDS[${#PIDS[@]}-1]}"
   for _ in $(seq 1 180); do
     curl -sf "http://127.0.0.1:$1/v1/models" >/dev/null && { echo "  $2 is up"; return 0; }
+    kill -0 "$pid" 2>/dev/null || break   # it exited: no point waiting
     sleep 10
   done
   echo "  $2 did not start; see $LOGS/vllm-$2.log"; tail -30 "$LOGS/vllm-$2.log"; exit 1
