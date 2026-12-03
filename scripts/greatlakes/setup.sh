@@ -39,14 +39,14 @@ vllm-venv/bin/python -c "import vllm, transformers; print('vllm', vllm.__version
 
 step "Models (bf16, from Hugging Face) -> $HF_HOME"
 : "${HF_TOKEN:?set HF_TOKEN (Gemma 4 needs an account that accepted its licence on huggingface.co)}"
-for repo in google/gemma-4-E4B-it google/gemma-4-E2B-it Qwen/Qwen3.5-4B; do
+for repo in google/gemma-4-E4B-it google/gemma-4-E2B-it; do   # the reducer is not used on one GPU
   vllm-venv/bin/hf download "$repo" --exclude "*.gguf" "original/*" >/dev/null && echo "  $repo ok"
 done
 
 step "Tokenizers for their token counting -> $MADOC_HOME/tokenizers"
 # Their code counts tokens with tokenizer.json from LM Studio's MLX folders. The
 # MLX conversions copy the original tokenizer, so the original files are the same.
-pairs="google/gemma-4-E4B-it:gemma-4-E4B-it-MLX-4bit google/gemma-4-E2B-it:gemma-4-E2B-it-MLX-4bit Qwen/Qwen3.5-4B:Qwen3.5-4B-MLX-4bit"
+pairs="google/gemma-4-E4B-it:gemma-4-E4B-it-MLX-4bit google/gemma-4-E2B-it:gemma-4-E2B-it-MLX-4bit"
 for pair in $pairs; do
   repo="${pair%%:*}"; folder="${pair#*:}"
   mkdir -p "tokenizers/$folder"
@@ -56,7 +56,7 @@ ls tokenizers/*/tokenizer.json
 
 cat <<EOF
 
-Setup done. Next, the verification job (about 30-60 min on 2 A40s):
+Setup done. Next, the verification job (about 30-60 min on one A40):
   cd $MADOC_HOME/madoc-orchestrator
   sbatch --account=<your account> --export=ALL,MADOC_HOME=$MADOC_HOME,STAGE=verify scripts/greatlakes/job.sbatch
 EOF

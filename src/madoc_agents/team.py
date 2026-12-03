@@ -49,6 +49,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import threading
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -305,6 +306,12 @@ class TeamWriter:
         # The MADoc writer may call the reducer (only if an input exceeds the
         # writer's context; never on their sample), so its model must be loaded too.
         roles = [Role.WRITER, Role.REDUCER] if self.mode == "madoc_d" else [Role.WRITER]
+        if os.environ.get("MADOC_TEAM_NO_REDUCER") == "1" and Role.REDUCER in roles:
+            # One GPU (Great Lakes): the reducer is not loaded. A writer input
+            # over the writer's context then fails (recorded), instead of being reduced.
+            print("note: MADOC_TEAM_NO_REDUCER=1: the reducer is not checked; inputs over "
+                  "the writer's context will fail instead of being reduced", file=sys.stderr)
+            roles = [Role.WRITER]
         return self.rt.self_check(index, roles)
 
     def write(self, request: WriterRequest) -> AgentOutput[DocstringResult]:

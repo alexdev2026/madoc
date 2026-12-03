@@ -1,5 +1,5 @@
 #!/bin/bash
-# One Great Lakes GPU job: start vLLM (3 models on 2 A40s) behind the LM Studio-
+# One Great Lakes GPU job: start vLLM (worker + writer on ONE A40) behind the LM Studio-
 # compatible gateway, then verify or run. Submit from madoc-orchestrator/:
 #
 #   sbatch --account=ACCOUNT --export=ALL,MADOC_HOME=$MADOC_HOME,STAGE=verify scripts/greatlakes/job.sbatch
@@ -13,15 +13,18 @@
 #               if the time limit ends the job, submit the same command again.
 # DATASET: itsdangerous_small | itsdangerous | sample | full    SYSTEMS: default all three
 #
-# GPU 0: worker  gemma-4-e4b  (131,072 tokens, 4 at once)
-# GPU 1: writer  gemma-4-e2b  (131,072 tokens, 4 at once) + reducer qwen3.5-4b (262,144, 2 at once)
+# One A40 (48 GB): worker gemma-4-e4b (131,072 tokens, 4 at once, ~50% of the memory) and
+# writer gemma-4-e2b (131,072 tokens, 4 at once, ~40%). The reducer (qwen3.5-4b) is not
+# loaded: their writer only calls it for an input over 131,072 tokens, which never happened
+# on their sample (largest: 22k). Such an input would fail and be recorded, not reduced.
+# Override the memory split with WORKER_MEM / WRITER_MEM in --export if vLLM runs out.
 #SBATCH --job-name=madoc
 #SBATCH --partition=spgpu
-#SBATCH --gres=gpu:2
+#SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=96G
+#SBATCH --mem=64G
 #SBATCH --time=02:00:00
 #SBATCH --output=madoc-%j.log
 
@@ -35,6 +38,7 @@ export PATH="$HOME/.local/bin:$PATH"
 export MADOC_HOME MADOC_TEAM_BASE_URL="http://127.0.0.1:1234/v1"
 export MADOC_TEAM_TOKENIZERS="$MADOC_HOME/tokenizers"
 export MADOC_TEAM_MEMORY_GIB=1000                        # vLLM reserves GPU memory up front
+export MADOC_TEAM_NO_REDUCER=1                           # see above
 LOGS="$REPO/work/logs/job-${SLURM_JOB_ID:-local}"
 mkdir -p "$LOGS"
 cd "$REPO"
@@ -59,20 +63,17 @@ wait_up() {  # PORT NAME
   echo "  $2 did not start; see $LOGS/vllm-$2.log"; tail -30 "$LOGS/vllm-$2.log"; exit 1
 }
 
-echo "=== starting vLLM"
-serve 0 8001 google/gemma-4-E4B-it gemma-4-e4b 131072 4 0.90
-serve 1 8002 google/gemma-4-E2B-it gemma-4-e2b 131072 4 0.55
-wait_up 8002 gemma-4-e2b            # the reducer shares GPU 1: start it after the writer has its memory
-serve 1 8003 Qwen/Qwen3.5-4B qwen3.5-4b 262144 2 0.35
+echo "=== starting vLLM (one GPU: the writer starts after the worker has taken its memory)"
+serve 0 8001 google/gemma-4-E4B-it gemma-4-e4b 131072 4 "${WORKER_MEM:-0.50}"
 wait_up 8001 gemma-4-e4b
-wait_up 8003 qwen3.5-4b
+serve 0 8002 google/gemma-4-E2B-it gemma-4-e2b 131072 4 "${WRITER_MEM:-0.40}"
+wait_up 8002 gemma-4-e2b
 nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv
 
 echo "=== gateway"
 .venv-team/bin/python -m madoc_agents.lmstudio_gateway --port 1234 \
     --model gemma-4-e4b=http://127.0.0.1:8001/v1@131072,arch=gemma4 \
-    --model gemma-4-e2b=http://127.0.0.1:8002/v1@131072,arch=gemma4 \
-    --model qwen3.5-4b=http://127.0.0.1:8003/v1@262144,arch=qwen3_5 > "$LOGS/gateway.log" 2>&1 &
+    --model gemma-4-e2b=http://127.0.0.1:8002/v1@131072,arch=gemma4 > "$LOGS/gateway.log" 2>&1 &
 PIDS+=($!)
 sleep 3
 
@@ -82,7 +83,7 @@ echo "=== madoc check (their check_models: loaded, full context, thinking off)"
 if [ "$STAGE" = verify ]; then
   echo "=== probe: long prompts read whole, alone and 4 at once"
   .venv-team/bin/python -m madoc_agents.team_probe --team-repo work/team --database work/team.db \
-      --tokens 2000 30000 100000 --parallel 4
+      --roles worker writer --tokens 2000 30000 100000 --parallel 4
   echo "=== quality gate: the 66 components GGUF got wrong (their Mac/MLX: 66/66; your Mac MLX: 63/66; GGUF: 7/66)"
   .venv-team/bin/python scripts/team/compare_with_mac.py --ids scripts/greatlakes/gate_components.txt \
       --out "$LOGS/gate.jsonl" | tee "$LOGS/gate.txt"
