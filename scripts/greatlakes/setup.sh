@@ -26,9 +26,7 @@ step "uv"
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 
 step "Orchestrator + their scoring environment, indexes, tests"
-bash madoc-orchestrator/scripts/team/prepare.sh "$MADOC_HOME/team"
-(cd madoc-orchestrator && .venv-team/bin/python -m madoc_agents.team_index --team-repo work/team \
-   --database work/team.db --out work/data/full --evaluation)
+bash madoc-orchestrator/scripts/team/prepare.sh "$MADOC_HOME/team"   # builds all indexes, then tests
 
 step "vLLM (Python 3.12) in $MADOC_HOME/vllm-venv"
 if [ ! -x vllm-venv/bin/vllm ]; then

@@ -25,6 +25,7 @@ T=work/team; DB=work/team.db
 "$MADOC_PY" -m madoc_agents.team_index --team-repo $T --database $DB --out work/data/itsdangerous \
   --repository itsdangerous --include 'src/*'
 "$MADOC_PY" -m madoc_agents.team_index --team-repo $T --database $DB --out work/data/sample --sample
+"$MADOC_PY" -m madoc_agents.team_index --team-repo $T --database $DB --out work/data/full --evaluation
 
 "$MADOC_PY" -m pytest -q
 echo "workspace ready in $MADOC_REPO/work"
