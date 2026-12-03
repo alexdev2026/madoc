@@ -85,7 +85,9 @@ def _with_component(idx, **changes):
     (dict(bases=(cid("demo", "utils.py", "clean_data"),)), "not a class"),
     (dict(kind="method"), "parent class"),
     (dict(kind="lambda"), "kind"),
-    (dict(parent_id=cid("demo", "utils.py", "clean_data")), "only class members"),
+    # A function may nest in a function (team preprocessor), but only in the same file.
+    (dict(parent_id=cid("demo", "utils.py", "clean_data")), "in another file"),
+    (dict(kind="method", parent_id=cid("demo", "utils.py", "clean_data")), "only class members"),
 ])
 def test_check_index_reports_violations(repo, changes, expect):
     problems = check_index(_with_component(repo("demo"), **changes))

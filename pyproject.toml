@@ -14,6 +14,9 @@ madoc = "madoc.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "networkx>=3"]
+# The teammates' worker/writer agents (src/madoc_agents/team.py imports their code,
+# which needs Python >= 3.12 and these). The orchestrator itself stays stdlib-only.
+team = ["pydantic>=2.12", "tokenizers>=0.23"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

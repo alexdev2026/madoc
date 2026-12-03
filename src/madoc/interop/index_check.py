@@ -13,8 +13,9 @@ What is checked (only what the orchestrator relies on):
     parent_id (a class in the same file), bases (classes), calls (components)
   * line ranges are inside the cleaned source; children lie inside their parent;
     siblings (same parent, including top level) do not overlap
-  * kinds: method/async_method iff the parent is a class; parent_id never
-    points at a function (nothing inside a function body is a component)
+  * kinds: method/async_method iff the parent is a class; a function or class
+    may also be nested in a function or method of the same file (the teammates'
+    preprocessor records these, and evaluation targets include some)
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from madoc.orchestration.errors import PlanError
 
 KINDS = {"function", "async_function", "class", "method", "async_method"}
 METHOD_KINDS = {"method", "async_method"}
+FUNCTION_KINDS = {"function", "async_function"}
+CALLABLE_KINDS = FUNCTION_KINDS | METHOD_KINDS
 
 
 class InvalidIndexError(PlanError):
@@ -119,14 +122,16 @@ def _check_parent(c: ComponentRecord, comps: Mapping[str, ComponentRecord], bad)
     if p is None:
         bad(f"{cid}: parent_id {c.parent_id!r} is not a component in the index")
         return
-    if p.kind != "class":
-        bad(f"{cid}: parent {p.component_id} is a {p.kind}; only class members are components")
+    nested = p.kind in CALLABLE_KINDS and c.kind in FUNCTION_KINDS | {"class"}
+    if p.kind != "class" and not nested:
+        bad(f"{cid}: parent {p.component_id} is a {p.kind}; only class members and functions "
+            "definitions nested in functions are components")
     if p.file_id != c.file_id:
         bad(f"{cid}: parent {p.component_id} is in another file")
     elif not (p.start_line <= c.start_line and c.end_line <= p.end_line):
         bad(f"{cid}: lines {c.start_line}-{c.end_line} are outside parent {p.component_id} "
             f"({p.start_line}-{p.end_line})")
-    if c.kind in ("function", "async_function"):
+    if p.kind == "class" and c.kind in FUNCTION_KINDS:
         bad(f"{cid}: a class member must have kind method/async_method/class, not {c.kind}")
 
 

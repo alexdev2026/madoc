@@ -10,6 +10,7 @@ from typing import Literal
 
 Mode = Literal["madoc_d", "baseline_1", "baseline_2"]
 FailurePolicyName = Literal["degrade", "block", "stop"]
+ContextOwner = Literal["orchestrator", "agent"]
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,24 @@ class OrchestratorConfig:
 
     # Writer output validation
     max_docstring_chars: int = 4_000
+
+    # Who builds the agents' prompts.
+    #   "orchestrator": tiered, budgeted ContextItems (context.py); chunking,
+    #                   passthrough contraction and the reducer apply.
+    #   "agent":        the agents own context, chunking and reduction (the
+    #                   teammates' agents, src/madoc_agents/team.py). Requests carry
+    #                   the dependency ARTIFACTS the task may read; no file is
+    #                   chunked or contracted; budgets are not enforced by the
+    #                   orchestrator; a ContextOverflowError is CONTEXT_LIMIT at once
+    #                   (shrinking a context the orchestrator did not build is
+    #                   meaningless). Writers depend on the artifacts of the files in
+    #                   their component's ``metadata["reads_files"]`` when present
+    #                   (else on their own group's), and workers run only for files
+    #                   some writer reads plus those files' prerequisites.
+    context_owner: ContextOwner = "orchestrator"
+    # Retry a worker whose artifact misses targets (until the last attempt). False
+    # when the agent already re-asks for missing components itself.
+    worker_retry_missing: bool = True
 
     @property
     def worker_input_budget(self) -> int:

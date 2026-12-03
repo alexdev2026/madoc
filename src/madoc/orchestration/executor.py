@@ -59,7 +59,10 @@ from madoc.interop.index_check import validate_index
 from madoc.orchestration.chunking import combine
 from madoc.orchestration.config import OrchestratorConfig
 from madoc.orchestration.context import (
+    ArtifactAccess,
     PreparedContext,
+    agent_offer,
+    agent_prepared,
     prepare_context,
     prepared_from_choice,
     worker_candidates,
@@ -210,16 +213,22 @@ def build_context(task: Task, plan: Plan, index: RepoIndex, store: ArtifactStore
     return prepare_context(task.task_id, cands, budget, counter, reducer, allow_reduction=plan.mode == "madoc_d")
 
 
-def build_request(task: Task, index: RepoIndex, prepared: PreparedContext) -> WorkerRequest | WriterRequest:
-    """The exact request an agent receives for ``task`` with ``prepared`` context."""
+def build_request(task: Task, index: RepoIndex, prepared: PreparedContext, *,
+                  artifacts: ArtifactAccess | None = None) -> WorkerRequest | WriterRequest:
+    """The exact request an agent receives for ``task`` with ``prepared`` context.
+    With ``artifacts`` (context_owner="agent") the request carries those instead
+    of context items, and their missing files as ``missing_dependencies``."""
     ctx, missing = prepared.items, prepared.manifest.missing_dependencies
+    arts: Any = {}
+    if artifacts is not None:
+        ctx, missing, arts = (), artifacts.missing(), artifacts
     if task.kind is TaskKind.WRITER:
         comp = index.components[task.component_id]  # type: ignore[index]
-        return WriterRequest(task.task_id, comp.component_id, comp, ctx, missing)
+        return WriterRequest(task.task_id, comp.component_id, comp, ctx, missing, artifacts=arts)
     targets = worker_targets(task, index)
     return WorkerRequest(task.task_id, task.file_id, targets,  # type: ignore[arg-type]
                          {c: index.components[c] for c in targets}, ctx, chunk=task.chunk,
-                         missing_dependencies=missing)
+                         missing_dependencies=missing, artifacts=arts)
 
 
 def default_run_id(config: OrchestratorConfig, index: RepoIndex) -> str:
@@ -415,6 +424,8 @@ class _Run:
             self.sleep(delay)
         out = _Outcome()
         t = job.task
+        if self.config.context_owner == "agent":
+            return self._call_agent_owned(job, visible, out)
         try:
             out.prepared = build_context(t, self.plan, self.index, _RunStoreView(self.store, visible), self.config,
                                          self.counter, self.agents.reducer, budget_factor=job.budget_factor,
@@ -434,6 +445,27 @@ class _Run:
             out.error = e
         return out
 
+    def _call_agent_owned(self, job: _Job, visible: frozenset[str], out: _Outcome) -> _Outcome:
+        """Pool thread, context_owner="agent": hand the agent the artifacts it may
+        read; the manifest records the ones it looked up."""
+        t = job.task
+        access = ArtifactAccess(_RunStoreView(self.store, visible), agent_offer(t, self.plan, self.index))
+        try:
+            request = build_request(t, self.index, agent_prepared(t.task_id, access, self.counter),
+                                    artifacts=access)
+            if t.kind is TaskKind.WRITER:
+                result = self.agents.writer.write(request)  # type: ignore[arg-type]
+            else:
+                result = self.agents.worker.analyze(request)  # type: ignore[arg-type]
+            out.value, out.usage = result.value, result.usage
+        except Exception as e:  # noqa: BLE001 - handled on the main thread
+            spent = getattr(e, "usage", None)
+            if isinstance(spent, Usage):
+                out.usage = spent
+            out.error = e
+        out.prepared = agent_prepared(t.task_id, access, self.counter)
+        return out
+
     # ------------------------------------------------------------------ results
     def _handle(self, job: _Job, out: _Outcome) -> _Job | None:
         """Main thread: validate, persist, transition, journal. Returns a job to
@@ -447,7 +479,8 @@ class _Run:
                 return None
             except Exception as e:  # noqa: BLE001 - invalid output or store failure fails the attempt
                 err = e
-        if isinstance(err, ContextOverflowError) and t.task_id not in self.shrunk:
+        if (isinstance(err, ContextOverflowError) and t.task_id not in self.shrunk
+                and self.config.context_owner != "agent"):  # agent-owned: nothing to shrink
             self.shrunk.add(t.task_id)
             self.journal.record_attempt(self.run_id, t.task_id, job.attempt, outcome="retry",
                                         error=f"{type(err).__name__}: {err}", usage=out.usage, manifest=manifest)
@@ -457,7 +490,7 @@ class _Run:
 
     def _persist(self, job: _Job, value: Any, manifest: Any, usage: Usage) -> None:
         t = job.task
-        final = job.attempt >= self.config.max_attempts
+        final = job.attempt >= self.config.max_attempts or not self.config.worker_retry_missing
         if t.kind is TaskKind.WRITER:
             doc = validate_docstring(value, t.component_id, self.config.max_docstring_chars)  # type: ignore[arg-type]
             with self.journal.batch():
@@ -527,6 +560,8 @@ class _Run:
             used = set()
             for kind, ref, _tier, _tokens in final_manifests[tid]["included"]:
                 if kind == "file_purpose":
+                    used.add(ref)
+                elif kind == "file_artifact":
                     used.add(ref)
                 elif kind == "component_semantics" and ref in self.index.components:
                     used.add(self.index.components[ref].file_id)

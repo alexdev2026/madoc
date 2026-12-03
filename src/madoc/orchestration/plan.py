@@ -286,24 +286,34 @@ def build_plan(index: RepoIndex, config: OrchestratorConfig, counter: TokenCount
     """
     from madoc.orchestration.chunking import plan_chunks  # local: chunking is a leaf module
 
+    agent_owned = config.context_owner == "agent"
     by_file = _components_by_file(index)
-    passthrough = _passthrough_ids(index, by_file)
+    # Agent-owned context: the agents decide what a file's artifact is worth (a
+    # re-export __init__.py still gets a purpose), so nothing is contracted.
+    passthrough = set() if agent_owned else _passthrough_ids(index, by_file)
     graph = _contract(index, passthrough)
     groups = scheduling_groups(graph)
     gi = {f: i for i, grp in enumerate(groups) for f in grp}
 
     tasks: dict[str, Task] = {}
     artifact_task: dict[str, str] = {}
+    reads = {c.component_id: writer_reads(c, graph, groups, gi) for c in index.eligible_components()} \
+        if agent_owned else {}
     if config.mode == "madoc_d":
+        explained = _closure(graph, {f for r in reads.values() for f in r}) if agent_owned else set(graph)
         chunks_by_file: dict[str, list[ChunkSpec]] = {}
         for fid in graph:
+            if fid not in explained:
+                continue
             f = index.files[fid]
-            if counter.count(f.source) > config.worker_source_budget:
+            if not agent_owned and counter.count(f.source) > config.worker_source_budget:
                 chunks_by_file[fid] = plan_chunks(f, by_file[fid], config.worker_source_budget, counter)
                 artifact_task[fid] = f"combine:{fid}"
             else:
                 artifact_task[fid] = f"worker:{fid}"
         for fid in graph:
+            if fid not in explained:
+                continue
             deps = tuple(sorted(artifact_task[d] for d in graph[fid] if gi[d] != gi[fid]))
             if fid in chunks_by_file:
                 chunk_ids = []
@@ -319,8 +329,12 @@ def build_plan(index: RepoIndex, config: OrchestratorConfig, counter: TokenCount
 
     for c in index.eligible_components():
         g = gi[c.file_id]
-        deps = tuple(sorted(artifact_task[x] for x in groups[g] if x in artifact_task)) \
-            if config.mode == "madoc_d" else ()
+        if config.mode != "madoc_d":
+            deps: tuple[str, ...] = ()
+        elif agent_owned:
+            deps = tuple(sorted(artifact_task[x] for x in reads[c.component_id] if x in artifact_task))
+        else:
+            deps = tuple(sorted(artifact_task[x] for x in groups[g] if x in artifact_task))
         tid = f"writer:{c.component_id}"
         tasks[tid] = Task(tid, TaskKind.WRITER, deps, file_id=c.file_id, component_id=c.component_id,
                           group_index=g, priority=(1, g, c.file_id, c.start_line, c.component_id))
@@ -333,6 +347,34 @@ def build_plan(index: RepoIndex, config: OrchestratorConfig, counter: TokenCount
     tasks = {tid: tasks[tid] for tid in sorted(tasks)}
     return Plan(mode=config.mode, repo_id=index.repo_id, groups=tuple(groups), file_graph=graph,
                 tasks=tasks, plan_hash=_plan_hash(index, config, tasks))
+
+
+def writer_reads(c: ComponentRecord, graph: Mapping[str, tuple[str, ...]], groups: list[tuple[str, ...]] |
+                 tuple[tuple[str, ...], ...], gi: Mapping[str, int]) -> tuple[str, ...]:
+    """Files whose artifacts a writer may read when the agent owns context
+    (``context_owner="agent"``), sorted.
+
+    ``c.metadata["reads_files"]`` when the index provides it (the teammates'
+    writer reads exactly the files its target refers to; the team index converter
+    records them). Otherwise every file of the component's own scheduling group,
+    as in orchestrator mode. Files not in the index are ignored."""
+    listed = c.metadata.get("reads_files") if isinstance(c.metadata, Mapping) else None
+    if isinstance(listed, (list, tuple)):
+        return tuple(sorted({f for f in listed if isinstance(f, str) and f in graph}))
+    return tuple(sorted(groups[gi[c.file_id]]))
+
+
+def _closure(graph: Mapping[str, tuple[str, ...]], start: set[str]) -> set[str]:
+    """``start`` plus every file reachable along prerequisite edges."""
+    seen: set[str] = set()
+    stack = sorted(start)
+    while stack:
+        f = stack.pop()
+        if f in seen or f not in graph:
+            continue
+        seen.add(f)
+        stack.extend(graph[f])
+    return seen
 
 
 def _descendant_counts(tasks: Mapping[str, Task]) -> dict[str, int]:

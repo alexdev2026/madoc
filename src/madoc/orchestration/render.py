@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 
-from madoc.contracts.agents import ComponentSemantics, ContextItem
+from madoc.contracts.agents import ComponentSemantics, ContextItem, SemanticArtifact
 from madoc.contracts.repo import ComponentRecord
 
 
@@ -61,3 +61,14 @@ def peer_source_item(component_id: str, source: str) -> ContextItem:
 
 def dependency_source_item(file_id: str, source: str) -> ContextItem:
     return ContextItem("dependency_source", file_id, source, 0)
+
+
+def artifact_text(art: SemanticArtifact) -> str:
+    """A whole file artifact (context_owner="agent"): what the agent could read.
+    Only used to record the size of a lookup in the manifest."""
+    return _dumps({"file_id": art.file_id, "purpose": art.purpose,
+                   "components": [{"component_id": c.component_id, "data": dict(c.data)} for c in art.components]})
+
+
+def file_artifact_item(art: SemanticArtifact, tier: int = 1) -> ContextItem:
+    return ContextItem("file_artifact", art.file_id, artifact_text(art), tier)

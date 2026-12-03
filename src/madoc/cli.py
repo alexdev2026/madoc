@@ -168,6 +168,23 @@ def _check(args: argparse.Namespace) -> int:
     print(f"index {spec.index}: {'OK' if not problems else f'{len(problems)} PROBLEM(S)'}")
     for p in problems[:50]:
         print(f"  PROBLEM: {p}")
+    if spec.config.context_owner == "agent":
+        # Agents that own their context read the run's own data, so the kits' sample
+        # repository cannot exercise them. Ask each agent to check itself instead.
+        failed = bool(problems)
+        for name, agent in (("writer", parts.agents.writer), ("worker", parts.agents.worker)):
+            if agent is None or (spec.config.mode != "madoc_d" and name == "worker"):
+                continue
+            mode = getattr(agent, "mode", None)
+            own = [f"mode {mode!r} differs from the run's mode {spec.config.mode!r}"] \
+                if mode is not None and mode != spec.config.mode else []
+            fn = getattr(agent, "self_check", None)
+            own += list(fn(parts.index)) if callable(fn) else ["no self_check(index); run a small real run"]
+            print(f"{name}: {'OK' if not own else f'{len(own)} PROBLEM(S)'}")
+            for p in own[:50]:
+                print(f"  PROBLEM: {p}")
+            failed = failed or bool(own)
+        return 1 if failed else 0
     reports = [kit.check_writer(parts.agents.writer, counter=parts.counter)]
     if parts.agents.worker is not None:
         reports.append(kit.check_worker(parts.agents.worker, counter=parts.counter))

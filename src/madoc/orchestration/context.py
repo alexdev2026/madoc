@@ -56,7 +56,7 @@ from madoc.orchestration import render
 from madoc.orchestration.chunking import class_header_ranges, render_chunk, render_ranges
 from madoc.orchestration.config import OrchestratorConfig
 from madoc.orchestration.errors import ContextLimitReached
-from madoc.orchestration.plan import Plan, Task
+from madoc.orchestration.plan import Plan, Task, TaskKind, writer_reads
 
 
 @dataclass(frozen=True)
@@ -429,3 +429,65 @@ def _callees_by_depth(c: ComponentRecord, index: RepoIndex, max_depth: int) -> l
                     nxt.append(callee)
         frontier = nxt
     return sorted((d, r) for r, d in depth.items() if d > 0)
+
+
+# --------------------------------------------------------------------------- agent-owned context
+
+
+def agent_offer(task: Task, plan: Plan, index: RepoIndex) -> tuple[str, ...]:
+    """context_owner="agent": files whose artifacts a task may read, sorted.
+
+    * Worker: its file's direct prerequisites outside its cycle group (peers in
+      the group are never offered, so context never depends on timing).
+    * Writer (madoc_d): ``plan.writer_reads`` (the files its component refers to).
+    * Baselines: nothing (the agent builds the baseline prompt from source alone).
+    Every offered file's artifact task is a (transitive) dependency of the task,
+    so what is present is final when the task runs."""
+    if plan.mode != "madoc_d":
+        return ()
+    f = task.file_id
+    assert f is not None, task.task_id
+    if task.kind is TaskKind.WRITER:
+        return writer_reads(index.components[task.component_id], plan.file_graph,  # type: ignore[index]
+                            plan.groups, {g: plan.group_of(g) for g in plan.file_graph})
+    group = set(plan.groups[plan.group_of(f)])
+    return tuple(d for d in plan.file_graph[f] if d not in group)
+
+
+class ArtifactAccess(Mapping[str, SemanticArtifact]):
+    """Read-only mapping of the offered artifacts that records every lookup.
+    Used by ONE agent call on one pool thread; not shared."""
+
+    def __init__(self, store: ArtifactStore, offered: Sequence[str]) -> None:
+        self._reader = _ArtifactReader(store, set(offered))
+        self._offered = tuple(offered)
+        self.looked_up: list[str] = []
+
+    def __getitem__(self, file_id: str) -> SemanticArtifact:
+        if file_id not in self.looked_up:
+            self.looked_up.append(file_id)
+        art = self._reader.get(file_id)
+        if art is None:
+            raise KeyError(file_id)
+        return art
+
+    def __iter__(self):  # type: ignore[override]
+        return iter(f for f in self._offered if self._reader.get(f) is not None)
+
+    def __len__(self) -> int:
+        return sum(1 for _ in self)
+
+    def __contains__(self, file_id: object) -> bool:
+        return isinstance(file_id, str) and self._reader.get(file_id) is not None
+
+    def missing(self) -> tuple[str, ...]:
+        """Offered files without an artifact (their worker failed or hit a limit)."""
+        return tuple(sorted(f for f in self._offered if self._reader.get(f) is None))
+
+
+def agent_prepared(task_id: str, access: ArtifactAccess, counter: TokenCounter) -> PreparedContext:
+    """The manifest of an agent-owned call: the artifacts it actually read (in
+    lookup order), and the offered files that had none."""
+    items = [render.file_artifact_item(art) for f in access.looked_up
+             if (art := access._reader.get(f)) is not None]
+    return PreparedContext((), _manifest(task_id, items, (), access.missing(), counter), Usage())

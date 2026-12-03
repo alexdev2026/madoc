@@ -77,6 +77,7 @@ ContextKind = Literal[
     "peer_source",  # source of a component in the same cycle group (no artifact yet)
     "dependency_source",  # raw dependency file source (Baseline 2 only)
     "reduced",  # output of the reducer
+    "file_artifact",  # a whole file artifact the agent looked up (context_owner="agent" only)
 ]
 
 
@@ -148,6 +149,10 @@ class WorkerRequest:
     context: tuple[ContextItem, ...]  # selected by the orchestrator, budget-checked
     chunk: ChunkSpec | None = None
     missing_dependencies: tuple[str, ...] = ()  # file_ids whose artifacts are unavailable (failed)
+    # context_owner="agent": the dependency artifacts this task may read, by file_id.
+    # The agent builds its own prompt from them; ``context`` is then empty. Lookups
+    # are recorded in the attempt's manifest. Empty in the default (orchestrator) mode.
+    artifacts: Mapping[str, SemanticArtifact] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -157,6 +162,7 @@ class WriterRequest:
     component: ComponentRecord
     context: tuple[ContextItem, ...]
     missing_dependencies: tuple[str, ...] = ()
+    artifacts: Mapping[str, SemanticArtifact] = field(default_factory=dict)  # see WorkerRequest
 
 
 @dataclass(frozen=True)
