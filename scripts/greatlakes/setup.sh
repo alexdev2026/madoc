@@ -57,8 +57,10 @@ for repo, folder in [("google/gemma-4-E4B-it", "gemma-4-E4B-it-MLX-4bit"),
     path = Path(snapshot_download(repo))          # resumes; skips what is already downloaded
     size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
     assert (path / "model.safetensors").is_file() and (path / "tokenizer.json").is_file(), path
-    Path("tokenizers", folder).mkdir(parents=True, exist_ok=True)
-    shutil.copy(path / "tokenizer.json", Path("tokenizers", folder, "tokenizer.json"))
+    dst = Path("tokenizers", folder, "tokenizer.json")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.unlink(missing_ok=True)       # an earlier copy may be read-only, like the cache file it came from
+    shutil.copyfile(path / "tokenizer.json", dst)   # contents only, not the cache's read-only mode
     print(f"  {repo} ok ({size:.1f} GB)")
 PY
 ls tokenizers/*/tokenizer.json
