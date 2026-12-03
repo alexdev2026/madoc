@@ -26,7 +26,7 @@ sample, their saved Mac runs appear as extra reference rows only.
   `ssh-keygen -t ed25519`. In the portal, open your name (top right), then
   **Manage SSH Keys**, and paste the `.pub` file. Keys apply to experiments
   started *after* you add them.
-- The archive built in step 1 (about 1 GB, mostly their database and nltk data).
+- The archive built in step 1 (about 26 MB: both repositories, their database and the WordNet data their METEOR score needs).
 
 ## 1. On the Mac: build the archive
 
