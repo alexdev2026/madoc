@@ -35,21 +35,23 @@ if [ ! -x vllm-venv/bin/vllm ]; then
 fi
 vllm-venv/bin/python -c "import vllm, transformers; print('vllm', vllm.__version__, 'transformers', transformers.__version__)"
 
-step "Models (bf16, from Hugging Face) -> $HF_HOME"
-: "${HF_TOKEN:?set HF_TOKEN (Gemma 4 needs an account that accepted its licence on huggingface.co)}"
-for repo in google/gemma-4-E4B-it google/gemma-4-E2B-it; do   # the reducer is not used on one GPU
-  vllm-venv/bin/hf download "$repo" --exclude "*.gguf" "original/*" >/dev/null && echo "  $repo ok"
-done
-
-step "Tokenizers for their token counting -> $MADOC_HOME/tokenizers"
-# Their code counts tokens with tokenizer.json from LM Studio's MLX folders. The
-# MLX conversions copy the original tokenizer, so the original files are the same.
-pairs="google/gemma-4-E4B-it:gemma-4-E4B-it-MLX-4bit google/gemma-4-E2B-it:gemma-4-E2B-it-MLX-4bit"
-for pair in $pairs; do
-  repo="${pair%%:*}"; folder="${pair#*:}"
-  mkdir -p "tokenizers/$folder"
-  cp "$(vllm-venv/bin/hf download "$repo" tokenizer.json)" "tokenizers/$folder/tokenizer.json"
-done
+step "Models (bf16, from Hugging Face) -> $HF_HOME, and their tokenizers -> $MADOC_HOME/tokenizers"
+# The Python library, not the `hf` command, whose options and output change between versions.
+# Their code counts tokens with tokenizer.json from LM Studio's MLX folders; the MLX
+# conversions copy the original tokenizer, so the original file is the same.
+vllm-venv/bin/python - <<'PY'
+import shutil
+from pathlib import Path
+from huggingface_hub import snapshot_download
+for repo, folder in [("google/gemma-4-E4B-it", "gemma-4-E4B-it-MLX-4bit"),
+                     ("google/gemma-4-E2B-it", "gemma-4-E2B-it-MLX-4bit")]:
+    path = Path(snapshot_download(repo))          # resumes; skips what is already downloaded
+    size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e9
+    assert (path / "model.safetensors").is_file() and (path / "tokenizer.json").is_file(), path
+    Path("tokenizers", folder).mkdir(parents=True, exist_ok=True)
+    shutil.copy(path / "tokenizer.json", Path("tokenizers", folder, "tokenizer.json"))
+    print(f"  {repo} ok ({size:.1f} GB)")
+PY
 ls tokenizers/*/tokenizer.json
 
 cat <<EOF

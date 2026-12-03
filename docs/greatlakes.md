@@ -98,7 +98,7 @@ setup script:
    the tests;
 3. builds the indexes for itsdangerous, the sample and the full set;
 4. installs vLLM;
-5. downloads the two Gemma models (about 25 GB) and their tokenizers.
+5. downloads the two Gemma models (16 GB and 10 GB) and their tokenizers.
 
 It ends with `Setup done.` If it stops with an error, send `~/madoc-setup.log`.
 
