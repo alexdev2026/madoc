@@ -46,8 +46,29 @@ echo "job ${SLURM_JOB_ID:-local} on $(hostname), stage $STAGE, $(date -u +%FT%TZ
 nvidia-smi --query-gpu=index,name,memory.total --format=csv
 
 PIDS=()
-cleanup() { kill "${PIDS[@]}" 2>/dev/null; wait 2>/dev/null; }
+MPS=""
+cleanup() {
+  [ ${#PIDS[@]} -gt 0 ] && kill "${PIDS[@]}" 2>/dev/null; wait 2>/dev/null
+  [ -n "$MPS" ] && echo quit | nvidia-cuda-mps-control 2>/dev/null; rm -rf "$MPS"
+}
 trap cleanup EXIT
+
+# Great Lakes GPUs allow one process each ("CUDA-capable device(s) is/are busy or
+# unavailable" for the second; job 202628). vLLM runs one model per process, so the
+# worker and writer share the GPU through NVIDIA MPS, which exists for exactly this.
+echo "GPU compute mode: $(nvidia-smi --query-gpu=compute_mode --format=csv,noheader 2>/dev/null)"
+if command -v nvidia-cuda-mps-control >/dev/null; then
+  MPS="/tmp/madoc-mps-${SLURM_JOB_ID:-$$}"
+  export CUDA_MPS_PIPE_DIRECTORY="$MPS/pipe" CUDA_MPS_LOG_DIRECTORY="$MPS/log"
+  mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
+  if nvidia-cuda-mps-control -d; then
+    echo "MPS started: both models can use the GPU"
+  else
+    echo "MPS did not start; see $CUDA_MPS_LOG_DIRECTORY"; cat "$CUDA_MPS_LOG_DIRECTORY"/* 2>/dev/null; exit 1
+  fi
+else
+  echo "nvidia-cuda-mps-control not found: two models cannot share this GPU"; exit 1
+fi
 
 serve() {  # GPU PORT MODEL NAME CONTEXT PARALLEL MEMORY_FRACTION
   CUDA_VISIBLE_DEVICES=$1 "$VLLM" serve "$3" --served-model-name "$4" --port "$2" --host 127.0.0.1 \
