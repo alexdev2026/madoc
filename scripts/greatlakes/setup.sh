@@ -19,8 +19,8 @@ export UV_CACHE_DIR="$MADOC_HOME/uv-cache"   # home folders are small
 step() { printf '\n=== %s\n' "$*"; }
 
 step "System"
-ldd --version | head -1
-df -h "$MADOC_HOME" | tail -1
+{ ldd --version 2>&1 || true; } | head -1 || true
+df -h "$MADOC_HOME" | tail -1 || true
 
 step "uv"
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh

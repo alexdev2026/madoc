@@ -16,6 +16,6 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 git clone -q "$REPO" "$STAGE/madoc-orchestrator"
 rsync -a --exclude .venv --exclude __pycache__ --exclude .pytest_cache "$TEAM_REPO/" "$STAGE/team/"
-tar -C "$STAGE" -czf "$OUT" madoc-orchestrator team
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -czf "$OUT" madoc-orchestrator team   # no macOS labels: Linux tar warns about them
 echo "wrote $OUT ($(du -h "$OUT" | cut -f1)). Copy it to the node, e.g.:"
 echo "  scp $OUT USER@NODE:/mydata/"

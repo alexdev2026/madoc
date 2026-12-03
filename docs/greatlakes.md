@@ -25,15 +25,12 @@ Deviations to report:
 
 ## Step 1. Hugging Face access (in a web browser, once)
 
-The Gemma 4 models are downloaded from Hugging Face. Google requires each
-account to accept their licence first.
+The Gemma 4 models are downloaded from Hugging Face (huggingface.co, a website,
+not LM Studio). Gemma 4 is Apache 2.0 licensed and not gated, so there is no
+licence to accept; a token only makes downloads more reliable.
 
 1. Make an account at <https://huggingface.co/join>, or sign in.
-2. Open <https://huggingface.co/google/gemma-4-E4B-it>. Near the top of the page
-   there is a box about the licence. Click the button to accept it ("Acknowledge
-   license" or "Agree and access repository"). The box then says you have access.
-3. Do the same at <https://huggingface.co/google/gemma-4-E2B-it>.
-4. Create a token:
+2. Create a token:
    1. Open <https://huggingface.co/settings/tokens> and click **Create new token**.
    2. Choose **Read** as the token type and name it `madoc`.
    3. Click **Create token**, then copy it. It starts with `hf_`, and you need it
