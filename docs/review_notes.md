@@ -312,3 +312,18 @@ them, protected files included (authorised). Each change is listed here.
 
    Which sample and preprocessor are final? We use the Worker+Writer team's
    database and 300-component sample, which their evaluation code also scores.
+
+**Platform finding (Dec 3): the GGUF build of the writer breaks the docstring format**
+- Baseline 1 on the 300-component sample on the CloudLab node (LM Studio, GGUF
+  Q4_K_M, llama.cpp CPU): 69.0% usable vs 90.7% in their Mac/MLX run. 66
+  components were usable only on the Mac, 1 only on the node. Most failures
+  are code instead of a docstring (81), plus 12 replies cut off at max_tokens.
+- The 66 were replayed one at a time on one Mac (M1 Pro), with identical prompt
+  token counts: the MLX 4-bit writer gave 63/66 usable (21 replies identical
+  to their run); the GGUF Q4_K_M writer gave 7/66 usable.
+- So the drop follows the GGUF model/llama.cpp engine, not CloudLab or the
+  CPU, and a GPU running GGUF (e.g. Great Lakes) would show it too. Untested:
+  whether a less-compressed GGUF (Q8_0) avoids it. The worker (gemma-4-e4b) ran
+  as GGUF on the node too, so that node's MADoc-D artifacts are suspect.
+- Results must come from MLX (a Mac), or from an engine shown to match MLX
+  on this replay (scripts/team/compare_with_mac.py --ids ...).
