@@ -205,7 +205,7 @@ def test_team_specs_are_valid():
 
     out = ROOT / "examples" / "team"
     specs = sorted(out.glob("*.toml"))
-    assert len(specs) == 21
+    assert len(specs) == 36  # 12 datasets x 3 systems
     for path in specs:
         spec = load_spec(path)
         assert spec.config.context_owner == "agent" and (spec.config.mode == "madoc_d") == (spec.worker is not None)

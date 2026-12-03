@@ -69,7 +69,8 @@ options = {{ database = "{{spec_dir}}/{up}/work/team.db", calls_log = "{{spec_di
 
 
 def datasets() -> list[str]:
-    return ["itsdangerous_small", "itsdangerous", *(f"sample/{r}" for r in SAMPLE_REPOS)]
+    return ["itsdangerous_small", "itsdangerous", *(f"sample/{r}" for r in SAMPLE_REPOS),
+            *(f"full/{r}" for r in SAMPLE_REPOS)]
 
 
 def write_specs(out: Path) -> list[Path]:

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$MADOC_REPO"
 DATASET="${1:?usage: score.sh DATASET}"
 case "$DATASET" in
-  sample) PARTS=(ChatDev MemGPT MetaGPT autogen code2flow) ;;
+  sample|full) PARTS=(ChatDev MemGPT MetaGPT autogen code2flow) ;;
   itsdangerous|itsdangerous_small) PARTS=("") ;;
   *) echo "unknown dataset $DATASET" >&2; exit 2 ;;
 esac
@@ -16,7 +16,7 @@ for pair in "Baseline 1=baseline_1" "Baseline 2=baseline_2" "MADoc-D=madoc_d"; d
   label="${pair%%=*}"; system="${pair#*=}"; dirs=()
   for p in "${PARTS[@]}"; do
     if [ -z "$p" ]; then d="work/runs/$DATASET/exports/team-$DATASET-$system"
-    else d="work/runs/sample/$p/exports/team-sample-$p-$system"; fi
+    else d="work/runs/$DATASET/$p/exports/team-$DATASET-$p-$system"; fi
     [ -f "$d/run.json" ] && dirs+=("$MADOC_REPO/$d")
   done
   if [ ${#dirs[@]} -eq ${#PARTS[@]} ]; then args+=(--system "$label=$(IFS=,; echo "${dirs[*]}")")

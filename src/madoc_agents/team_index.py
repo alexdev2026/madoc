@@ -145,6 +145,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--include", action="append", default=[], help="glob on file paths, e.g. 'src/*'")
     ap.add_argument("--files", nargs="*", default=[], help="file paths to include")
     ap.add_argument("--sample", action="store_true", help="their 300-component evaluation sample")
+    ap.add_argument("--evaluation", action="store_true",
+                    help="their whole evaluation (experiments.sample.get_components(sample=False))")
     args = ap.parse_args(argv)
     sys.path.insert(0, str(Path(args.team_repo).resolve()))
     from storage.database import Database
@@ -154,6 +156,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.sample:
             ids = json.loads((Path(args.team_repo) / "experiments" / "sample_components.json").read_text())
             jobs = [(repo, ids[repo], out / repo) for repo in sorted(ids)]
+        elif args.evaluation:
+            from experiments.sample import get_components
+            evaluation, _ = get_components(db, sample=False)
+            jobs = [(repo, [c.component_id for c in items], out / repo) for repo, items in sorted(evaluation.items())]
         else:
             if not args.repository:
                 ap.error("--repository is required without --sample")
