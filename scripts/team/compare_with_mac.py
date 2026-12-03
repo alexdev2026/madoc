@@ -3,6 +3,12 @@ some sample components on this server, and compares each reply with the one
 their Mac (MLX) run saved in the database (run baseline_1_gemma-4-e2b_sample).
 
     . scripts/team/env.sh && .venv-team/bin/python scripts/team/compare_with_mac.py [REPO ...] [--limit N]
+        [--only-mac-better] [--model IDENTIFIER] [--out FILE]
+
+--only-mac-better: instead of whole repositories, the components that were
+usable in their Mac run but failed in this node's Baseline 1 sample run.
+--model: send to another loaded model (e.g. a Q8_0 copy of the writer loaded
+as gemma-4-e2b-q8) instead of the writer's identifier.
 
 Default: the code2flow and MemGPT components of the sample (20). Prints, per
 component, the prompt tokens on each machine (a different chat template shows
@@ -30,22 +36,32 @@ MAC_RUN = "baseline_1_gemma-4-e2b_sample"
 ap = argparse.ArgumentParser()
 ap.add_argument("repos", nargs="*", default=["code2flow", "MemGPT"])
 ap.add_argument("--limit", type=int, default=0, help="at most N components (0: all of the repos')")
+ap.add_argument("--only-mac-better", action="store_true")
+ap.add_argument("--model", default=None)
+ap.add_argument("--out", default="work/compare_with_mac.jsonl")
 args = ap.parse_args()
 
 sample = json.load(open("work/team/experiments/sample_components.json"))
 ids = [cid for repo in args.repos for cid in sample[repo]]
+if args.only_mac_better:
+    import glob
+    here_ok = set()
+    for f in glob.glob("work/runs/sample/*/baseline_1.sqlite"):
+        here_ok |= {r[0] for r in sqlite3.connect(f, timeout=30).execute("select component_id from docstrings")}
+    all_ids = [cid for items in sample.values() for cid in items]
+    ids = [cid for cid in all_ids if cid not in here_ok]
 if args.limit:
     ids = ids[: args.limit]
-db = sqlite3.connect("file:work/team.db?mode=ro", uri=True)
+db = sqlite3.connect("work/team.db", timeout=30)
 rt = runtime(database="work/team.db", calls_log=None)
-model = rt.profiles[Role.WRITER].identifier
+model = args.model or rt.profiles[Role.WRITER].identifier
 
-rows, out = [], open("work/compare_with_mac.jsonl", "w")
+rows, out = [], open(args.out, "w")
 print(f"{'component':58} {'tokens mac/here':>16}  mac      here     same")
 for cid in ids:
     mac = db.execute("select response, docstring, error, input_tokens from generated_docstrings "
                      "where run_id = ? and component_id = ?", (MAC_RUN, cid)).fetchone()
-    if mac is None:
+    if mac is None or (args.only_mac_better and mac[1] is None):
         continue
     _, meta = rt.file(cid.rpartition("::")[0])
     comp = next(c for c in meta.components if c.component_id == cid)
