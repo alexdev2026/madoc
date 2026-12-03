@@ -55,8 +55,16 @@ def validate_artifact(
     )
 
 
-def validate_docstring(result: DocstringResult, component_id: str, max_chars: int) -> DocstringResult:
+def validate_docstring(result: DocstringResult, component_id: str, max_chars: int, *,
+                       agent_owned: bool = False) -> DocstringResult:
     """Normalise and check writer output.
+
+    ``agent_owned`` (``context_owner = "agent"``): the agent has already
+    extracted the docstring by its own rules (the team's ``read_response``),
+    which decide what is usable. The text is then kept exactly as given and only
+    the component ID, emptiness and length are checked; a triple quote inside
+    is allowed, because their runs count such a docstring as usable and their
+    evaluation scores the text, not an insertion into source.
 
     Normalise: strip surrounding whitespace; if the text starts AND ends with
     triple quotes (\"\"\" or '''), remove them and strip again.
@@ -65,6 +73,12 @@ def validate_docstring(result: DocstringResult, component_id: str, max_chars: in
     """
     if result.component_id != component_id:
         raise InvalidOutputError(f"docstring is for {result.component_id!r}, expected {component_id!r}")
+    if agent_owned:
+        if not result.docstring.strip():
+            raise InvalidOutputError("empty docstring")
+        if len(result.docstring) > max_chars:
+            raise InvalidOutputError(f"docstring has {len(result.docstring)} chars, limit is {max_chars}")
+        return DocstringResult(component_id, result.docstring)
     text = result.docstring.strip()
     for q in ('"""', "'''"):
         if len(text) >= 6 and text.startswith(q) and text.endswith(q):

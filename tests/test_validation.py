@@ -56,3 +56,12 @@ def test_docstring_normalisation(raw, clean):
 def test_docstring_rejected(result):
     with pytest.raises(InvalidOutputError):
         validate_docstring(result, "c", 100)
+
+
+def test_agent_owned_docstring_is_kept_as_given():
+    """The team's extractor decides usability; their runs keep a triple quote inside."""
+    raw = 'Sign data.\n\nExample: f("""x""")'
+    assert validate_docstring(DocstringResult("c", raw), "c", 100, agent_owned=True).docstring == raw
+    for bad in (DocstringResult("other", "fine"), DocstringResult("c", "  "), DocstringResult("c", "x" * 101)):
+        with pytest.raises(InvalidOutputError):
+            validate_docstring(bad, "c", 100, agent_owned=True)

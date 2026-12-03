@@ -492,7 +492,8 @@ class _Run:
         t = job.task
         final = job.attempt >= self.config.max_attempts or not self.config.worker_retry_missing
         if t.kind is TaskKind.WRITER:
-            doc = validate_docstring(value, t.component_id, self.config.max_docstring_chars)  # type: ignore[arg-type]
+            doc = validate_docstring(value, t.component_id, self.config.max_docstring_chars,  # type: ignore[arg-type]
+                                     agent_owned=self.config.context_owner == "agent")
             with self.journal.batch():
                 self.journal.save_docstring(self.run_id, t.component_id, doc.docstring)  # type: ignore[arg-type]
                 self._succeed(t, job.attempt, usage, manifest)
