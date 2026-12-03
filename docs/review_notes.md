@@ -327,3 +327,23 @@ them, protected files included (authorised). Each change is listed here.
   as GGUF on the node too, so that node's MADoc-D artifacts are suspect.
 - Results must come from MLX (a Mac), or from an engine shown to match MLX
   on this replay (scripts/team/compare_with_mac.py --ids ...).
+
+## Platform finding (Dec 3, Great Lakes): full-precision Gemma 4 also breaks the writer format
+
+Verify job 204936 ran gemma-4-E2B-it (bf16, vLLM 0.34, one A40 shared through MPS) on the
+same 66 writer prompts. The server read the same prompts (their recorded token count + 1,
+the BOS token) and the probe read 111k-token prompts whole, but only **9/66** replies
+were usable (42 "contains code", 15 "did not finish: length"); 14/20 on the 20 default
+components (their Mac: 18/20).
+
+| Writer build | Engine | Usable of 66 |
+|---|---|---|
+| MLX 4-bit (their Mac / your Mac) | LM Studio MLX | 66 / 63 |
+| GGUF Q4_K_M | LM Studio llama.cpp | 7 |
+| original bf16 | vLLM (Great Lakes) | 9 |
+
+The failing replies echo the component's source with the docstring inserted (`class X:\n
+"""..."""` and the body); even the 9 usable ones start with the `class` line. So the
+format their `read_response` expects comes from the **MLX 4-bit build**, not from the model
+in general: the GGUF note above is one case of this. Their results depend on that exact
+build; worth telling the teammates and stating in the report.
