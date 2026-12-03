@@ -7,6 +7,8 @@ their Mac (MLX) run saved in the database (run baseline_1_gemma-4-e2b_sample).
 
 --only-mac-better: instead of whole repositories, the components that were
 usable in their Mac run but failed in this node's Baseline 1 sample run.
+--ids FILE: the components listed in FILE (one ID per line), e.g. the
+only-mac-better list written on the node, to replay it on another machine.
 --model: send to another loaded model (e.g. a Q8_0 copy of the writer loaded
 as gemma-4-e2b-q8) instead of the writer's identifier.
 
@@ -37,6 +39,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("repos", nargs="*", default=["code2flow", "MemGPT"])
 ap.add_argument("--limit", type=int, default=0, help="at most N components (0: all of the repos')")
 ap.add_argument("--only-mac-better", action="store_true")
+ap.add_argument("--ids", default=None, help="file with one component ID per line")
+ap.add_argument("--write-ids", default=None, help="write the chosen component IDs to this file and stop")
 ap.add_argument("--model", default=None)
 ap.add_argument("--out", default="work/compare_with_mac.jsonl")
 args = ap.parse_args()
@@ -50,9 +54,18 @@ if args.only_mac_better:
         here_ok |= {r[0] for r in sqlite3.connect(f, timeout=30).execute("select component_id from docstrings")}
     all_ids = [cid for items in sample.values() for cid in items]
     ids = [cid for cid in all_ids if cid not in here_ok]
+if args.ids:
+    ids = [line.strip() for line in open(args.ids) if line.strip()]
 if args.limit:
     ids = ids[: args.limit]
 db = sqlite3.connect("work/team.db", timeout=30)
+if args.write_ids:
+    keep = [cid for cid in ids if (row := db.execute(
+        "select docstring from generated_docstrings where run_id = ? and component_id = ?", (MAC_RUN, cid)).fetchone())
+        and (row[0] is not None or not args.only_mac_better)]
+    open(args.write_ids, "w").write("".join(cid + "\n" for cid in keep))
+    print(f"wrote {len(keep)} component IDs to {args.write_ids}")
+    sys.exit(0)
 rt = runtime(database="work/team.db", calls_log=None)
 model = args.model or rt.profiles[Role.WRITER].identifier
 
