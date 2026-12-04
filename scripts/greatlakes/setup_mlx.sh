@@ -51,11 +51,15 @@ cat mlx-engine/MANIFEST.txt
 
 step "Python 3.11 + pinned packages (mlx[$MLX_BACKEND]) -> $VENV"
 REQ=mlx-engine/requirements.txt
-if [ "$MLX_BACKEND" != cuda12 ]; then
-  sed "s/^mlx\[cuda12\]==/mlx[$MLX_BACKEND]==/" mlx-engine/requirements.txt > mlx-engine/requirements-$MLX_BACKEND.txt
-  REQ=mlx-engine/requirements-$MLX_BACKEND.txt
+if [ "$MLX_BACKEND" != cuda12 ] || [ "$(run uname -m)" != x86_64 ]; then
+  # Another mlx backend; on arm64 Linux PyPI's torch is the CPU build already (no "+cpu" wheels).
+  sed -e "s/^mlx\[cuda12\]==/mlx[$MLX_BACKEND]==/" \
+      -e "$([ "$(run uname -m)" = x86_64 ] && echo 's/^$//' || echo 's/+cpu$//')" \
+      mlx-engine/requirements.txt > mlx-engine/requirements-local.txt
+  REQ=mlx-engine/requirements-local.txt
 fi
-[ -x "$VENV/bin/python" ] || run env UV_PYTHON_PREFERENCE=only-managed "$HOME/.local/bin/uv" venv --python 3.11 "$VENV"
+# Checked inside the container, where it runs; an unfinished venv from an interrupted run is replaced.
+run test -x "$VENV/bin/python" || run env UV_PYTHON_PREFERENCE=only-managed "$HOME/.local/bin/uv" venv --clear --python 3.11 "$VENV"
 run "$HOME/.local/bin/uv" pip install --python "$VENV/bin/python" --only-binary :all: \
     --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match -r "$REQ"
 SITE=$(run "$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')

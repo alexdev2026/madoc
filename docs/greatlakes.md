@@ -1,27 +1,34 @@
-# Running the team's agents on Great Lakes (vLLM, one A40 GPU)
+# Running the team's agents on Great Lakes (MLX 4-bit, one A40 GPU)
 
 ## What runs, and how it differs from the teammates' Mac
 
-On Linux, LM Studio only offers GGUF builds of the models. On the same Mac, the
-GGUF writer gave usable docstrings for 7 of 66 test components, against 63 for
-MLX (see `docs/review_notes.md`). So Great Lakes serves the models with
-**vLLM**, from Google's original weights, on **one A40 GPU (48 GB)**:
+The writer's docstring format depends on the exact model build: on the 66-component
+quality gate, the MLX 4-bit build gives 63-66 usable replies, GGUF 7 and Google's
+full-precision weights on vLLM 9 (`docs/review_notes.md`). So Great Lakes runs **the
+same MLX 4-bit files with LM Studio's own MLX engine** (`mlx_engine`, copied from LM
+Studio on the Mac with its library versions), on mlx's CUDA backend:
 
 | Role | Their Mac | Great Lakes |
 |---|---|---|
-| worker gemma-4-e4b | MLX 4-bit | `google/gemma-4-E4B-it`, bf16, about 50% of the GPU |
-| writer gemma-4-e2b | MLX 4-bit | `google/gemma-4-E2B-it`, bf16, about 40% of the GPU |
-| reducer qwen3.5-4b | MLX 4-bit | not loaded (see below) |
+| worker gemma-4-e4b | LM Studio, MLX 4-bit | `lmstudio-community/gemma-4-E4B-it-MLX-4bit`, LM Studio's engine on CUDA |
+| writer gemma-4-e2b | LM Studio, MLX 4-bit | `lmstudio-community/gemma-4-E2B-it-MLX-4bit` (same file as the Mac's, sha256 checked) |
+| reducer qwen3.5-4b | LM Studio, MLX 4-bit | not loaded (see below) |
 
-Their code is unchanged. `madoc_agents.lmstudio_gateway` makes vLLM look like
-LM Studio to it.
+Their code is unchanged. `madoc_agents.mlx_server` serves each model with LM Studio's
+engine, rendering prompts as LM Studio does, with LM Studio's default repeat penalty 1.1
+(LM Studio applies it although their client does not ask). `madoc_agents.lmstudio_gateway`
+makes it look like LM Studio to their client. On the Mac this setup gives replies
+byte-identical to LM Studio's. mlx needs glibc 2.35 and Great Lakes has 2.28, so the
+engine runs in an Ubuntu 24.04 Apptainer container.
 
 Deviations to report:
-- **Uncompressed (bf16) models instead of 4-bit.** The verify job measures
-  whether they behave like the Mac runs.
+- **Apple GPU (Metal) vs NVIDIA GPU (CUDA).** Same weights and engine, but some kernels
+  differ, so a few replies may differ in wording. The quality gate measures it.
 - **No reducer.** Their writer only calls it for an input over 131,072 tokens,
   which never happened on their sample (largest: 22k). On one GPU it is left
   out. Such an input would fail and be counted, not silently shortened.
+
+The earlier vLLM setup (`BACKEND=vllm`, bf16 weights) is still there but fails the gate.
 
 ## Step 1. Hugging Face access (in a web browser, once)
 
@@ -36,12 +43,16 @@ licence to accept; a token only makes downloads more reliable.
    3. Click **Create token**, then copy it. It starts with `hf_`, and you need it
       in step 4.
 
-## Step 2. Build the archive (Terminal on your Mac)
+## Step 2. Build the archives (Terminal on your Mac)
 
 ```bash
 cd ~/Desktop/MaDoc/madoc-orchestrator
 scripts/team/pack.sh "$HOME/Desktop/MaDoc/MADoc - Worker + Writer/MADoc_writer_worker_sample/MADoc" ~/madoc-greatlakes.tar.gz
+scripts/greatlakes/pack_mlx_engine.sh ~/madoc-mlx-engine.tar.gz
 ```
+
+The first is the code (committed files only). The second (about 4 MB) is LM Studio's
+MLX engine from this Mac's LM Studio, with a list of its library versions.
 
 ## Step 3. Copy it to Great Lakes (Terminal on your Mac)
 
@@ -49,7 +60,7 @@ Off campus, connect to the UMich VPN first. Replace `UNIQNAME` with yours.
 You'll be asked for your UMich password and a Duo approval.
 
 ```bash
-scp ~/madoc-greatlakes.tar.gz UNIQNAME@greatlakes-xfer.arc-ts.umich.edu:
+scp ~/madoc-greatlakes.tar.gz ~/madoc-mlx-engine.tar.gz UNIQNAME@greatlakes-xfer.arc-ts.umich.edu:
 ```
 
 To do it in a browser instead: at <https://greatlakes.arc-ts.umich.edu>, open
@@ -105,7 +116,30 @@ It ends with `Setup done.` If it stops with an error, send `~/madoc-setup.log`.
 If there's no scratch folder, it uses your home folder. Home quotas are about
 80 GB, which is enough, but check with `home-quota`.
 
-## Step 5. Verify (one GPU job, about 30–60 min)
+Then the MLX part (also on the login node, about 15–30 min; re-running is safe):
+
+```bash
+bash $MADOC_HOME/madoc-orchestrator/scripts/greatlakes/setup_mlx.sh 2>&1 | tee ~/madoc-setup-mlx.log
+```
+
+It pulls an Ubuntu 24.04 container, builds Python 3.11 with LM Studio's engine and
+library versions in `$MADOC_HOME/mlx-venv`, and downloads the two MLX models (about
+4 GB and 6 GB), checking that the writer file is the one your Mac uses. It ends with
+`MLX setup done.`; send `~/madoc-setup-mlx.log` either way.
+
+## Step 4b. Quality gate first (one short GPU job, about 15–30 min)
+
+The writer alone, on the 66 test components:
+
+```bash
+cd $MADOC_HOME/madoc-orchestrator
+sbatch --account=$ACCOUNT --time=00:40:00 --export=ALL,MADOC_HOME=$MADOC_HOME,BACKEND=mlx,STAGE=gate scripts/greatlakes/job.sbatch
+```
+
+When it's done: `grep -E "^===|driver|device|matmul|PROBLEM|usable:" madoc-*.log | tail -20`.
+It passes with `usable: ... here N/66` and N about 60 or more.
+
+## Step 5. Verify (one GPU job, about 30–60 min), after the gate passes
 
 ```bash
 cd $MADOC_HOME/madoc-orchestrator

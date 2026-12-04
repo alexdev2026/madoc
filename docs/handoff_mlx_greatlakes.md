@@ -2,6 +2,21 @@
 
 Written Dec 3, 2026, at the end of a long session. The next session starts here.
 
+## Status (Dec 3, evening session)
+
+- **Engine:** `src/madoc_agents/mlx_server.py` serves a model with LM Studio's own
+  `mlx_engine` (tokenizer-rendered prompt, repeat penalty 1.1 as LM Studio). On the Mac it
+  reproduces LM Studio byte for byte (see review_notes, "LM Studio's MLX engine reproduced").
+  Use it, not `mlx_vlm.server` or `mlx_engine.server` (+278 tokens).
+- **Linux:** `scripts/greatlakes/pack_mlx_engine.sh` (Mac) packs LM Studio's Python layer and
+  pinned versions; `setup_mlx.sh` (login node) builds it in an Ubuntu 24.04 Apptainer
+  container. Rehearsed in Docker (arm64, mlx CPU): installs, imports, renders, serves.
+- **Job:** `job.sbatch` has `BACKEND=mlx` (default) and `STAGE=gate` (writer only). Rehearsed
+  on the Mac with fake apptainer/nvidia-smi/MPS: 65/66 gate, 18/20 extra.
+- **Next:** the user runs setup_mlx.sh on a login node, then the gate job. Unknown until
+  then: the Great Lakes driver version (mlx-cuda-12 0.32.4 uses CUDA 12.9 libraries) and
+  whether CUDA kernels keep the format.
+
 ## Goal
 
 Run the teammates' worker and writer agents (unchanged) on Great Lakes with the **same MLX

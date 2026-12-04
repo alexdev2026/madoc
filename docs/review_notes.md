@@ -347,3 +347,30 @@ The failing replies echo the component's source with the docstring inserted (`cl
 format their `read_response` expects comes from the **MLX 4-bit build**, not from the model
 in general: the GGUF note above is one case of this. Their results depend on that exact
 build; worth telling the teammates and stating in the report.
+
+## Platform finding (Dec 3, later): LM Studio's MLX engine reproduced outside LM Studio
+
+To run the MLX 4-bit build on Great Lakes, the writer was served on the Mac with LM
+Studio's **own** MLX engine (`mlx_engine`, bundled with LM Studio 1.15.2's MLX backend:
+mlx 0.32.4, mlx_lm 0.31.4.dev132, mlx_vlm 0.8.0, transformers 5.24.0, Python 3.11)
+through `madoc_agents.mlx_server`, and the 66 gate prompts were replayed against LM
+Studio's own replies on the same Mac (`work/mac_mlx.jsonl`):
+
+| Setting | Prompt tokens = LM Studio | Usable of 66 | Identical to LM Studio |
+|---|---|---|---|
+| engine's own HTTP server (`mlx_engine.server`) | no: +278 on every prompt | (not run) | - |
+| tokenizer template, no repeat penalty | 66/66 | 65 | 12/66 (3/12 fresh) |
+| tokenizer template, **repeat penalty 1.1** | 66/66 | 63-65 | **12/12 fresh**, 59/66 over a run |
+
+- **LM Studio applies a repeat penalty of 1.1** (its default) although their client
+  never sends one. It changes greedy output, so it is part of "the setup" their results
+  depend on. Worth telling the teammates.
+- The engine's own server renders a vision model's (Gemma 4's) system message as a
+  Python list (`[{'type': 'text', ...}]`), 278 extra tokens. LM Studio does not use that
+  path; it renders the template from the tokenizer, as `mlx_server` does.
+- The remaining differences over a whole run (7/66) come from the engine's prompt-prefix
+  cache and batching (a reply identical on a fresh server differed later), so LM Studio
+  is not byte-deterministic either: their run and this Mac agree on 21/66 replies.
+- On CUDA the weights and engine are the same but some mlx-vlm kernels are Metal-only
+  and fall back to generic ones, so small numeric differences are expected. The
+  STAGE=gate job measures whether the format survives.
