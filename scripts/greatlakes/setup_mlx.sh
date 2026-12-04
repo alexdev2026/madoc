@@ -58,8 +58,12 @@ if [ "$MLX_BACKEND" != cuda12 ] || [ "$(run uname -m)" != x86_64 ]; then
 fi
 # Checked inside the container, where it runs; an unfinished venv from an interrupted run is replaced.
 run test -x "$VENV/bin/python" || run env UV_PYTHON_PREFERENCE=only-managed "$HOME/.local/bin/uv" venv --clear --python 3.11 "$VENV"
+# mlx compiles kernels at run time (NVRTC 12.9) and needs the CUDA toolkit headers, which its wheel
+# does not bundle ("Can not find locations of CUDA headers", job 212175): NVIDIA's runtime package
+# of the same CUDA version has them; CUDA_HOME points there (job.sbatch too).
+CUDA_EXTRA=(); [ "$MLX_BACKEND" = cuda12 ] && CUDA_EXTRA=(nvidia-cuda-runtime-cu12==12.9.79)
 run "$HOME/.local/bin/uv" pip install --python "$VENV/bin/python" --only-binary :all: \
-    --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match -r "$REQ"
+    --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match -r "$REQ" ${CUDA_EXTRA[@]+"${CUDA_EXTRA[@]}"}
 SITE=$(run "$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
 [[ "$SITE" == "$VENV"/* && -d "$SITE" ]] || fail "unexpected site-packages folder: $SITE"
 for d in mlx-engine/site-packages/*; do rm -rf "$SITE/$(basename "$d")"; cp -R "$d" "$SITE/"; done
@@ -96,6 +100,12 @@ else:
     print("  mlx_engine imports")
 sys.exit(0 if ok else 1)
 PY
+
+if [ "$MLX_BACKEND" = cuda12 ]; then
+  step "mlx's kernel compiler (NVRTC) finds the CUDA headers (no GPU needed)"
+  run env CUDA_HOME="$SITE/nvidia/cuda_runtime" "$VENV/bin/python" "$(dirname "${BASH_SOURCE[0]}")/nvrtc_check.py" \
+    || fail "mlx would not be able to compile its GPU kernels (see above)"
+fi
 
 if [ "${SKIP_MODELS:-0}" = 1 ]; then
   echo "SKIP_MODELS=1: not downloading the models"

@@ -92,7 +92,9 @@ serve() {  # GPU PORT MODEL NAME CONTEXT PARALLEL MEMORY_FRACTION
 # shellcheck source=container.sh
 . "$REPO/scripts/greatlakes/container.sh"   # sets APPT; skips the cluster's do-nothing singularity stub
 APPT=""; [ "$BACKEND" = mlx ] && { find_container_tool || true; }
+# CUDA_HOME: the CUDA headers mlx compiles its kernels with (nvidia-cuda-runtime-cu12, setup_mlx.sh).
 MLX=("$APPT" exec --nv --bind "$MADOC_HOME" "$SIF" env HF_HOME="$MADOC_HOME/hf" HF_HUB_OFFLINE=1
+     CUDA_HOME="$MADOC_HOME/mlx-venv/lib/python3.11/site-packages/nvidia/cuda_runtime"
      PYTHONPATH="$REPO/src" "$MLXPY")
 mlx() { "${MLX[@]}" "$@"; }
 mlx_serve() {  # PORT HF_REPO NAME CONTEXT PARALLEL
@@ -132,6 +134,7 @@ PY
   # The check's output is shown above; it must have reached the end.
   mlx -c "import mlx.core as mx, mlx_engine; assert mx.default_device().type == mx.gpu" >/dev/null 2>&1 \
     || { echo "PROBLEM: mlx cannot use the GPU (see the error above)"; exit 1; }
+  mlx scripts/greatlakes/nvrtc_check.py || { echo "PROBLEM: mlx cannot compile its GPU kernels; run setup_mlx.sh again"; exit 1; }
   echo "=== starting the MLX engine (LM Studio's mlx_engine; MLX 4-bit models)"
   if [ "$STAGE" != gate ]; then
     mlx_serve 8001 lmstudio-community/gemma-4-E4B-it-MLX-4bit gemma-4-e4b 131072 4

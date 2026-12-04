@@ -227,6 +227,13 @@ Then `STAGE=verify`, then `STAGE=run,DATASET=sample`, then `DATASET=full` with a
   bundle from the venv (hf_xet honours it too). Login nodes also have no NVIDIA driver, so
   mlx's CUDA build cannot even be imported there; the GPU job checks it.
 
+- **mlx's CUDA wheel needs the CUDA toolkit headers at run time** (it compiles kernels with
+  NVRTC; it bundles CCCL/CuTe/CUTLASS only). Job 212175: driver 595.71.05, mlx on the A40
+  fine, first generation failed "Can not find locations of CUDA headers". Fixed with
+  `nvidia-cuda-runtime-cu12==12.9.79` and `CUDA_HOME` at it; `scripts/greatlakes/nvrtc_check.py`
+  compiles mlx's kernel headers without a GPU (setup and job). Fallback if a kernel still
+  misses a header: container `docker://nvidia/cuda:12.9.1-devel-ubuntu24.04` (5.2 GB).
+
 ## Constraints still in force
 
 - **Teammates' setup:** treat the teammates' worker and writer code as ground truth, and
