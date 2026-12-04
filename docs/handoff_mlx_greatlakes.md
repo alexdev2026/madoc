@@ -38,7 +38,11 @@ Written Dec 3, 2026, at the end of a long session. The next session starts here.
   0) in current thread" in the engine's thread), so the constant is made per call.
   `scripts/greatlakes/schema_check.py` now sends one worker JSON-schema request in every
   non-gate job, right after `madoc check` (which sends none).
-- **Next:** rerun STAGE=verify, then DATASET=sample, then DATASET=full.
+- **Verify job 218065 (Dec 4 05:00-05:16 UTC) passed:** worker JSON-schema check OK (valid
+  FileArtifact; 86 s, the first request compiles kernels); probes all read whole; gate 63/66,
+  extra 18/20; itsdangerous_small: Baseline 1 17/17, Baseline 2 16/17, MADoc-D 17/17 with
+  its worker task succeeded first try; no errors in either engine's log.
+- **Next:** DATASET=sample (poster), then DATASET=full.
 
 ## Goal
 
