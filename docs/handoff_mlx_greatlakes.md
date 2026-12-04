@@ -42,7 +42,13 @@ Written Dec 3, 2026, at the end of a long session. The next session starts here.
   FileArtifact; 86 s, the first request compiles kernels); probes all read whole; gate 63/66,
   extra 18/20; itsdangerous_small: Baseline 1 17/17, Baseline 2 16/17, MADoc-D 17/17 with
   its worker task succeeded first try; no errors in either engine's log.
-- **Next:** DATASET=sample (poster), then DATASET=full.
+- **Sample job 219518 (Dec 4 05:18-09:16 UTC, ~4 h):** usable docstrings Baseline 1 269/300
+  (Mac 90.7%), Baseline 2 274/300 (Mac 91.3%; 18 context limits, no reducer), MADoc-D 291/300
+  (Mac fixed order 97.3%). Every quality metric within ~0-4 points of their Mac/MLX run.
+  Wall time: B1 3.5 min, B2 22 min, MADoc-D 199 min (388 worker tasks, 1.0M output tokens).
+  Results: ~/Desktop/MaDoc/greatlakes-results/sample-219518/work/results/sample/.
+- **Next:** DATASET=full: ~3,670 targets (12x the sample), so roughly 35-50 GPU-hours;
+  resumable, so several jobs back to back.
 
 ## Goal
 
