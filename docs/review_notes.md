@@ -374,3 +374,9 @@ Studio's own replies on the same Mac (`work/mac_mlx.jsonl`):
 - On CUDA the weights and engine are the same but some mlx-vlm kernels are Metal-only
   and fall back to generic ones, so small numeric differences are expected. The
   STAGE=gate job measures whether the format survives.
+
+**Result on Great Lakes (gate job 212927, Dec 4):** LM Studio's engine on mlx's CUDA backend
+(one A40) gave **63/66** usable writer replies on the gate, the same as the Mac's LM Studio
+replay (GGUF 7/66, vLLM bf16 9/66), and 18/20 on the 20 extra components (their Mac 18/20).
+Prompt token counts match the Mac exactly; 18/66 replies are byte-identical (Metal and CUDA
+kernels differ in rounding, so wording differs). Deviation to report: Apple GPU vs NVIDIA GPU.

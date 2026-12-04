@@ -13,9 +13,16 @@ Written Dec 3, 2026, at the end of a long session. The next session starts here.
   container. Rehearsed in Docker (arm64, mlx CPU): installs, imports, renders, serves.
 - **Job:** `job.sbatch` has `BACKEND=mlx` (default) and `STAGE=gate` (writer only). Rehearsed
   on the Mac with fake apptainer/nvidia-smi/MPS: 65/66 gate, 18/20 extra.
-- **Next:** the user runs setup_mlx.sh on a login node, then the gate job. Unknown until
-  then: the Great Lakes driver version (mlx-cuda-12 0.32.4 uses CUDA 12.9 libraries) and
-  whether CUDA kernels keep the format.
+- **Gate passed on Great Lakes (job 212927, Dec 4 03:18-03:30 UTC, ~12 min):** driver
+  595.71.05, mlx 0.32.4 on the A40 (sm_86), NVRTC 18/18 headers; writer **63/66** usable
+  (= the Mac's LM Studio replay; 18/66 byte-identical, CUDA vs Metal kernels), extra 20:
+  18/20 (= their Mac). Prompt tokens identical. Rejects: MGXEnv and
+  BufferedChatCompletionContext (code instead of docstring), JupyterKernelClient (hit
+  max_tokens). No errors in the server or gateway logs.
+- **Worker's json_schema path checked on the Mac** with the real engine (E2B standing in, 4
+  requests at once, the worker's own `RESPONSE_FORMAT`): 4/4 valid `FileArtifact`.
+- **Next:** STAGE=verify (worker + writer as two MLX processes under MPS; check, probe,
+  gate, itsdangerous_small), then DATASET=sample, then DATASET=full.
 
 ## Goal
 
