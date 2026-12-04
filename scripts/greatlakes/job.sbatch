@@ -182,6 +182,9 @@ fi
 
 echo "=== madoc check (their check_models: loaded, full context, thinking off)"
 .venv-team/bin/madoc check examples/team/itsdangerous_small_madoc_d.toml || exit 1
+echo "=== worker JSON-schema reply (their check sends none)"
+.venv-team/bin/python scripts/greatlakes/schema_check.py \
+  || { echo "PROBLEM: the worker cannot give JSON-schema replies; see $LOGS/$SERVER-gemma-4-e4b.log"; exit 1; }
 
 if [ "$STAGE" = verify ]; then
   echo "=== probe: long prompts read whole, alone and 4 at once"

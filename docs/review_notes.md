@@ -380,3 +380,10 @@ Studio's own replies on the same Mac (`work/mac_mlx.jsonl`):
 replay (GGUF 7/66, vLLM bf16 9/66), and 18/20 on the 20 extra components (their Mac 18/20).
 Prompt token counts match the Mac exactly; 18/66 replies are byte-identical (Metal and CUDA
 kernels differ in rounding, so wording differs). Deviation to report: Apple GPU vs NVIDIA GPU.
+
+**Second CUDA gap (verify job 215285):** LM Studio's engine applies JSON-schema constraints
+(the worker's `response_format`) with a Metal-only kernel that has no fallback, so the worker
+failed on CUDA while the writer (no schema) worked. `madoc_agents.mlx_server` replaces it off
+Apple GPUs with plain mlx operations that compute the same mask (equal on 181 random cases;
+greedy replies byte-identical to the Metal kernel's on the Mac). Same constraint, different
+kernel: no deviation in behaviour expected.

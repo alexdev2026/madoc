@@ -55,10 +55,53 @@ class Engine:
     defaults: dict[str, Any] = field(default_factory=dict)  # sampling settings sent when a request has none
 
 
+def portable_json_mask() -> None:
+    """Let ``response_format`` (JSON schema) work off Apple GPUs.
+
+    mlx_vlm applies llguidance's token mask with a Metal-only kernel and, unlike its
+    other Metal kernels, has no fallback: on CUDA the first constrained token fails
+    with "[metal_kernel] No Metal back-end" and the engine's generation thread dies
+    (Great Lakes job 215285, the worker). This does the same with portable mlx
+    operations: a token whose bit is set in the packed mask (32 tokens per int32,
+    least significant bit first) keeps its logit, any other gets -inf. The mask is
+    copied from the CPU buffer llguidance fills rather than read through mlx's shared
+    memory view, which is only shared on Apple's unified memory.
+    """
+    import mlx.core as mx
+    import numpy as np
+    from mlx_vlm import structured
+
+    def apply_mask(logits: Any, mask: Any) -> Any:
+        if logits.ndim == 1:
+            logits = logits[None, :]
+        if isinstance(mask, np.ndarray):
+            mask = mx.array(mask)
+        if mask.ndim == 1:
+            mask = mask[None, :]
+        rows, vocab = logits.shape
+        # Made here, not once at load: an unevaluated mlx array belongs to the thread (stream)
+        # that made it, and the engine generates on its own thread.
+        shifts = mx.arange(32, dtype=mx.int32)
+        allowed = ((mask[:rows, :, None] >> shifts) & 1).reshape(rows, -1)
+        if allowed.shape[1] < vocab:  # tokens past the mask are not allowed
+            allowed = mx.concatenate([allowed, mx.zeros((rows, vocab - allowed.shape[1]), mx.int32)], axis=1)
+        return mx.where(allowed[:, :vocab] != 0, logits, mx.array(float("-inf"), dtype=logits.dtype))
+
+    def apply_bitmask(self: Any, logits: Any) -> Any:
+        self._fill_next_token_mask()
+        return apply_mask(logits, self.bitmask)  # the numpy buffer llguidance just filled
+
+    structured._apply_llguidance_mask = apply_mask
+    structured.LLGuidanceLogitsProcessor._apply_bitmask = apply_bitmask
+
+
 def load_engine(model: str, *, context_length: int, parallel: int, seed: int | None,
-                defaults: dict[str, Any] | None = None) -> Engine:
+                defaults: dict[str, Any] | None = None, portable_mask: bool = False) -> Engine:
     import mlx.core as mx
     import mlx_engine  # LM Studio's engine; only in the MLX environment
+
+    if portable_mask or not mx.metal.is_available():
+        portable_json_mask()
 
     # LM Studio fits the context to the Mac's memory; that reads a Metal-only device value
     # (a KeyError on CUDA), so it is used only where the device reports it. For prompts
@@ -199,10 +242,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--repeat-penalty", type=float, default=None,
                     help="used when a request sends none (LM Studio applies its own default)")
+    ap.add_argument("--portable-json-mask", action="store_true",
+                    help="use the portable JSON-schema mask even on an Apple GPU (it is always used elsewhere)")
     args = ap.parse_args(argv)
     defaults = {} if args.repeat_penalty is None else {"repeat_penalty": args.repeat_penalty}
     engine = load_engine(args.model, context_length=args.context_length, parallel=args.parallel, seed=args.seed,
-                         defaults=defaults)
+                         defaults=defaults, portable_mask=args.portable_json_mask)
     srv = MlxServer(engine, args.served_model_name, host=args.host, port=args.port)
     print(f"{args.served_model_name} ({args.model}) on {srv.base_url}, context {engine.context_length}, "
           f"{args.parallel} at once", flush=True)

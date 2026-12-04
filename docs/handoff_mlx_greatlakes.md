@@ -21,8 +21,24 @@ Written Dec 3, 2026, at the end of a long session. The next session starts here.
   max_tokens). No errors in the server or gateway logs.
 - **Worker's json_schema path checked on the Mac** with the real engine (E2B standing in, 4
   requests at once, the worker's own `RESPONSE_FORMAT`): 4/4 valid `FileArtifact`.
-- **Next:** STAGE=verify (worker + writer as two MLX processes under MPS; check, probe,
-  gate, itsdangerous_small), then DATASET=sample, then DATASET=full.
+- **Verify job 215285 (Dec 4, ~16 min):** both models up together under MPS (11.2 GB);
+  `madoc check` OK for both; probe: every prompt read whole up to 111k tokens, alone and 4
+  at once; gate again 63/66 (19 identical), extra 18/20. itsdangerous_small: Baseline 1
+  17/17, Baseline 2 16/17 (one code-instead-of-docstring), MADoc-D 17/17 **but its worker
+  task failed**: the worker's engine died on the first JSON-schema token with
+  `[metal_kernel] No Metal back-end` (mlx_vlm/structured.py applies llguidance's mask with
+  a Metal-only kernel and no fallback; every other Metal kernel in the engine has one).
+  The Mac test of the schema path could not catch it (Metal is there).
+- **Fix:** `mlx_server.portable_json_mask()` replaces that mask with plain mlx operations
+  when Metal is absent (`--portable-json-mask` forces it on a Mac). Checked: equal to the
+  Metal kernel on 181 random cases (bf16/f16/f32, ragged vocab sizes); greedy JSON-schema
+  replies byte-identical to the Metal kernel's; in the Linux stand-in (mlx CPU) the original
+  kernel fails as on CUDA and the fallback completes a constrained reply. Pitfall met: an
+  mlx array made at load time belongs to the main thread's stream ("There is no Stream(gpu,
+  0) in current thread" in the engine's thread), so the constant is made per call.
+  `scripts/greatlakes/schema_check.py` now sends one worker JSON-schema request in every
+  non-gate job, right after `madoc check` (which sends none).
+- **Next:** rerun STAGE=verify, then DATASET=sample, then DATASET=full.
 
 ## Goal
 
