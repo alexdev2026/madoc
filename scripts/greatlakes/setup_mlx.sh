@@ -65,19 +65,31 @@ SITE=$(run "$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()[
 for d in mlx-engine/site-packages/*; do rm -rf "$SITE/$(basename "$d")"; cp -R "$d" "$SITE/"; done
 echo "vendored into $SITE: $(ls mlx-engine/site-packages | tr '\n' ' ')"
 
-step "Imports (no GPU on a login node: mlx may only report the CPU here)"
+step "Imports (mlx's CUDA build needs the NVIDIA driver: on a login node it is checked in the GPU job)"
 run "$VENV/bin/python" - <<'PY'
-import importlib.metadata as md, sys
+import compileall, importlib.metadata as md, sys, sysconfig
 print("python", sys.version.split()[0])
 for p in ("mlx", "mlx-cuda-12", "mlx-cpu", "mlx_lm", "mlx_vlm", "outlines", "transformers", "torch", "tokenizers"):
     try:
         print(f"  {p} {md.version(p)}")
     except md.PackageNotFoundError:
         pass
-import mlx.core as mx
-print("  mlx default device:", mx.default_device())
-import mlx_engine  # noqa: F401  (imports transformers, torch, mlx_lm, mlx_vlm, outlines)
-print("  mlx_engine imports")
+site = sysconfig.get_paths()["purelib"]
+ok = all(compileall.compile_dir(f"{site}/{p}", quiet=1) for p in ("mlx_engine", "mlx_lm", "mlx_vlm", "outlines"))
+print("  vendored engine code compiles:", ok)
+import transformers, torch, tokenizers  # noqa: E401,F401  (no GPU needed)
+print("  transformers, torch, tokenizers import")
+try:
+    import mlx.core as mx
+except ImportError as e:
+    if "libcuda" not in str(e):
+        raise
+    print("  mlx: no NVIDIA driver on this node (libcuda.so.1); the GPU job checks mlx and mlx_engine")
+else:
+    print("  mlx default device:", mx.default_device())
+    import mlx_engine  # noqa: F401  (imports mlx_lm, mlx_vlm, outlines)
+    print("  mlx_engine imports")
+sys.exit(0 if ok else 1)
 PY
 
 if [ "${SKIP_MODELS:-0}" = 1 ]; then

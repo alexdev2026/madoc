@@ -119,14 +119,19 @@ if [ "$BACKEND" = mlx ]; then
   [ -n "$APPT" ] || { echo "PROBLEM: no working apptainer/singularity (module load apptainer/singularity failed)"; exit 1; }
   echo "container tool: $APPT ($("$APPT" --version 2>&1 | head -1))"
   container_runs "$SIF" || { echo "PROBLEM: the container $SIF does not run; run scripts/greatlakes/setup_mlx.sh"; exit 1; }
-  "${MLX[@]}" -c "import mlx_engine" 2>/dev/null || { echo "PROBLEM: MLX environment missing: run scripts/greatlakes/setup_mlx.sh"; exit 1; }
+  [ -x "$MLXPY" ] || { echo "PROBLEM: MLX environment missing: run scripts/greatlakes/setup_mlx.sh"; exit 1; }
   echo "=== MLX on the GPU (driver above; mlx's CUDA 12 build needs a recent one)"
-  mlx - <<'PY' || { echo "PROBLEM: mlx cannot use the GPU"; exit 1; }
+  mlx - <<'PY' 2>&1 | grep -vi "warn" || true
 import mlx.core as mx, importlib.metadata as md
 print("  mlx", md.version("mlx"), "device", mx.default_device(), {k: v for k, v in mx.device_info().items()
       if k in ("device_name", "architecture", "memory_size")})
 a = mx.random.normal((2048, 2048)); print("  matmul ok:", float((a @ a).sum()) == float((a @ a).sum()))
+import mlx_engine  # noqa: F401
+print("  mlx_engine imports")
 PY
+  # The check's output is shown above; it must have reached the end.
+  mlx -c "import mlx.core as mx, mlx_engine; assert mx.default_device().type == mx.gpu" >/dev/null 2>&1 \
+    || { echo "PROBLEM: mlx cannot use the GPU (see the error above)"; exit 1; }
   echo "=== starting the MLX engine (LM Studio's mlx_engine; MLX 4-bit models)"
   if [ "$STAGE" != gate ]; then
     mlx_serve 8001 lmstudio-community/gemma-4-E4B-it-MLX-4bit gemma-4-e4b 131072 4
