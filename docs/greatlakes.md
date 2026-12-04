@@ -191,6 +191,23 @@ sbatch --account=$ACCOUNT --time=24:00:00 --export=ALL,MADOC_HOME=$MADOC_HOME,ST
   If `$MADOC_HOME` doesn't expand in that command, use the full path. On Great
   Lakes, `echo $MADOC_HOME` shows it.
 
+## The generated docstrings, for another evaluation (e.g. an LLM judge)
+
+They are in the results folder you copy back (`work/results/DATASET/`):
+- `score.db`: a copy of their database with the Great Lakes runs added as run IDs
+  `madoc_export:Baseline 1`, `madoc_export:Baseline 2`, `madoc_export:MADoc-D`
+  (table `generated_docstrings`, as their own runs). Their Mac runs are in it too.
+- Flat files, any tool (Terminal on your Mac, Python 3 only):
+
+  ```bash
+  cd ~/Desktop/MaDoc/madoc-orchestrator
+  python3 scripts/team/export_for_judge.py PATH/TO/work/results/sample ~/Desktop/MaDoc/greatlakes-results/judge-sample
+  ```
+
+  `components.jsonl` has one line per component (code without docstrings, the original
+  docstring as reference, each system's docstring or the reason it failed);
+  `docstrings.csv` has the same, one row per component and system.
+
 ## Cost (one A40)
 
 | Job | Rough wall time = GPU-hours |
