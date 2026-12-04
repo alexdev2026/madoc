@@ -18,6 +18,8 @@
 # STAGE=run     scripts/team/run.sh $DATASET $SYSTEMS, then scoring. Resumable:
 #               if the time limit ends the job, submit the same command again.
 # DATASET: itsdangerous_small | itsdangerous | sample | full    SYSTEMS: default all three
+# RETRY_FAILED=1: resumed runs give failed tasks new attempts. FRESH=1 (with SYSTEMS=madoc_d):
+# MADoc-D from scratch, its earlier run moved to work/archive/ first.
 #
 # One A40 (48 GB): worker gemma-4-e4b (131,072 tokens, 4 at once, ~50% of the memory) and
 # writer gemma-4-e2b (131,072 tokens, 4 at once, ~40%). The reducer (qwen3.5-4b) is not
@@ -197,6 +199,23 @@ if [ "$STAGE" = verify ]; then
   echo "=== verify done $(date -u +%FT%TZ). Gate summary:"; tail -1 "$LOGS/gate.txt"
 else
   DATASET="${DATASET:?STAGE=run needs DATASET}"
+  if [ "${FRESH:-0}" = 1 ]; then
+    # MADoc-D from scratch: move its earlier journals, worker records, call logs and exports,
+    # and the scored results, into work/archive/ (nothing is deleted); baselines are kept.
+    case "$DATASET" in sample|full) ;; *) echo "PROBLEM: FRESH=1 is for DATASET=sample or full"; exit 1;; esac
+    [ "${SYSTEMS:-}" = madoc_d ] || { echo "PROBLEM: FRESH=1 needs SYSTEMS=madoc_d"; exit 1; }
+    ARCH="work/archive/${DATASET}-madoc_d-before-job-${SLURM_JOB_ID:-local}"
+    echo "=== FRESH=1: moving MADoc-D's earlier $DATASET run to $ARCH"
+    mkdir -p "$ARCH"
+    [ -d "work/results/$DATASET" ] && cp -R "work/results/$DATASET" "$ARCH/results"
+    for d in work/runs/"$DATASET"/*/; do
+      r=$(basename "$d"); mkdir -p "$ARCH/runs/$r/calls" "$ARCH/runs/$r/exports"
+      for f in "$d"madoc_d.sqlite* "$d"artifacts.sqlite*; do [ -e "$f" ] && mv "$f" "$ARCH/runs/$r/"; done
+      [ -e "${d}calls/madoc_d.jsonl" ] && mv "${d}calls/madoc_d.jsonl" "$ARCH/runs/$r/calls/"
+      for e in "$d"exports/*-madoc_d; do [ -e "$e" ] && mv "$e" "$ARCH/runs/$r/exports/"; done
+    done
+    find "$ARCH" -type f | sed "s|^$ARCH/|  moved: |" | head -40
+  fi
   # shellcheck disable=SC2086
   scripts/team/run.sh "$DATASET" ${SYSTEMS:-}
   scripts/team/score.sh "$DATASET" || true
