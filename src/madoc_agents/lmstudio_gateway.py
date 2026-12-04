@@ -63,10 +63,11 @@ class Backend:
     context_length: int
     arch: str = ""
     quantization: str = "bf16"
+    engine: str = "vllm"  # reported as publisher and compatibility_type
 
 
 def parse_model(spec: str) -> Backend:
-    """``ID=URL@CONTEXT[,arch=...,quant=...]``"""
+    """``ID=URL@CONTEXT[,arch=...,quant=...,engine=...]``"""
     head, *extras = spec.split(",")
     identifier, _, rest = head.partition("=")
     url, _, ctx = rest.rpartition("@")
@@ -75,7 +76,8 @@ def parse_model(spec: str) -> Backend:
     opts = dict(e.split("=", 1) for e in extras)
     if urlsplit(url).hostname not in LOCAL_HOSTS:
         raise ValueError(f"{url} is not on this computer")
-    return Backend(identifier, url.rstrip("/"), int(ctx), opts.get("arch", ""), opts.get("quant", "bf16"))
+    return Backend(identifier, url.rstrip("/"), int(ctx), opts.get("arch", ""), opts.get("quant", "bf16"),
+                   opts.get("engine", "vllm"))
 
 
 class Gateway:
@@ -177,8 +179,8 @@ class Gateway:
         for b in self.backends.values():
             up, max_len = self._probe(b)
             items.append({
-                "id": b.identifier, "object": "model", "type": "llm", "publisher": "vllm",
-                "arch": b.arch, "compatibility_type": "vllm", "quantization": b.quantization,
+                "id": b.identifier, "object": "model", "type": "llm", "publisher": b.engine,
+                "arch": b.arch, "compatibility_type": b.engine, "quantization": b.quantization,
                 "state": "loaded" if up else "not-loaded",
                 "max_context_length": b.context_length,
                 "loaded_context_length": (max_len or b.context_length) if up else None,
@@ -253,7 +255,7 @@ def _fit_max_tokens(payload: dict[str, Any], max_tokens: Any) -> int | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--port", type=int, default=1234)
-    ap.add_argument("--model", action="append", required=True, help="ID=URL@CONTEXT[,arch=...,quant=...]")
+    ap.add_argument("--model", action="append", required=True, help="ID=URL@CONTEXT[,arch=...,quant=...,engine=...]")
     args = ap.parse_args(argv)
     gw = Gateway([parse_model(m) for m in args.model], port=args.port)
     print(f"LM Studio-compatible gateway on {gw.base_url} for: "

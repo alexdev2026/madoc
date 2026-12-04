@@ -1,11 +1,17 @@
 #!/bin/bash
-# One Great Lakes GPU job: start vLLM (worker + writer on ONE A40) behind the LM Studio-
-# compatible gateway, then verify or run. Submit from madoc-orchestrator/:
+# One Great Lakes GPU job: start the models (worker + writer on ONE A40) behind the LM Studio-
+# compatible gateway, then check, verify or run. Submit from madoc-orchestrator/:
 #
+#   sbatch --account=ACCOUNT --time=00:40:00 --export=ALL,MADOC_HOME=$MADOC_HOME,STAGE=gate scripts/greatlakes/job.sbatch
 #   sbatch --account=ACCOUNT --export=ALL,MADOC_HOME=$MADOC_HOME,STAGE=verify scripts/greatlakes/job.sbatch
 #   sbatch --account=ACCOUNT --time=12:00:00 \
 #          --export=ALL,MADOC_HOME=$MADOC_HOME,STAGE=run,DATASET=full scripts/greatlakes/job.sbatch
 #
+# BACKEND=mlx   (default) LM Studio's MLX engine on mlx's CUDA backend, MLX 4-bit models as
+#               on the teammates' Macs (scripts/greatlakes/setup_mlx.sh), in a container.
+# BACKEND=vllm  vLLM with Google's bf16 models (setup.sh). Fails the gate (9/66).
+# STAGE=gate    the writer only: GPU and MLX checks, one request, then the quality gate
+#               and the 20 more components. Short; run it first.          (~15-30 min)
 # STAGE=verify  model checks, then the quality gate: the 66 components that failed
 #               with GGUF are replayed and compared with their Mac/MLX replies, then
 #               itsdangerous_small runs for all three systems.        (~30-60 min)
@@ -31,19 +37,23 @@
 set -uo pipefail
 : "${MADOC_HOME:?pass MADOC_HOME with --export}"
 STAGE="${STAGE:-verify}"
+BACKEND="${BACKEND:-mlx}"
 REPO="$MADOC_HOME/madoc-orchestrator"
 VLLM="$MADOC_HOME/vllm-venv/bin/vllm"
+SIF="$MADOC_HOME/mlx-ubuntu24.sif"
+MLXPY="$MADOC_HOME/mlx-venv/bin/python"
+SERVER=$([ "$BACKEND" = mlx ] && echo mlx || echo vllm)   # server log name: $LOGS/$SERVER-<model>.log
 export HF_HOME="$MADOC_HOME/hf" HF_HUB_OFFLINE=1          # models were downloaded by setup.sh
 export PATH="$HOME/.local/bin:$PATH"
 export MADOC_HOME MADOC_TEAM_BASE_URL="http://127.0.0.1:1234/v1"
 export MADOC_TEAM_TOKENIZERS="$MADOC_HOME/tokenizers"
-export MADOC_TEAM_MEMORY_GIB=1000                        # vLLM reserves GPU memory up front
+export MADOC_TEAM_MEMORY_GIB=1000                        # their Mac memory budget; the servers limit to 4 at once
 export MADOC_TEAM_NO_REDUCER=1                           # see above
 LOGS="$REPO/work/logs/job-${SLURM_JOB_ID:-local}"
 mkdir -p "$LOGS"
 cd "$REPO"
-echo "job ${SLURM_JOB_ID:-local} on $(hostname), stage $STAGE, $(date -u +%FT%TZ)"
-nvidia-smi --query-gpu=index,name,memory.total --format=csv
+echo "job ${SLURM_JOB_ID:-local} on $(hostname), stage $STAGE, backend $BACKEND, $(date -u +%FT%TZ)"
+nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv
 
 PIDS=()
 MPS=""
@@ -76,6 +86,22 @@ serve() {  # GPU PORT MODEL NAME CONTEXT PARALLEL MEMORY_FRACTION
       --limit-mm-per-prompt '{"image": 0, "audio": 0, "video": 0}' > "$LOGS/vllm-$4.log" 2>&1 &
   PIDS+=($!)
 }
+# LM Studio's MLX engine (madoc_agents.mlx_server) inside the Ubuntu container, on the GPU.
+# Repeat penalty 1.1 is LM Studio's default, which it applies although their client does not
+# ask for it: with it, replies are byte-identical to LM Studio's (docs/review_notes.md).
+APPT=$(command -v apptainer || command -v singularity || true)
+MLX=("$APPT" exec --nv --bind "$MADOC_HOME" "$SIF" env HF_HOME="$MADOC_HOME/hf" HF_HUB_OFFLINE=1
+     PYTHONPATH="$REPO/src" "$MLXPY")
+mlx() { "${MLX[@]}" "$@"; }
+mlx_serve() {  # PORT HF_REPO NAME CONTEXT PARALLEL
+  local dir
+  dir=$(mlx -c "from huggingface_hub import snapshot_download as s; print(s('$2'))") \
+    || { echo "  $2 is not downloaded (run setup_mlx.sh)"; exit 1; }
+  # Not through the mlx function: $! must be the container process itself, so cleanup stops it.
+  "${MLX[@]}" -m madoc_agents.mlx_server --model "$dir" --served-model-name "$3" --port "$1" \
+      --context-length "$4" --parallel "$5" --seed 0 --repeat-penalty 1.1 > "$LOGS/$SERVER-$3.log" 2>&1 &
+  PIDS+=($!)
+}
 wait_up() {  # PORT NAME   (the server started last)
   local pid="${PIDS[${#PIDS[@]}-1]}"
   for _ in $(seq 1 180); do
@@ -83,22 +109,64 @@ wait_up() {  # PORT NAME   (the server started last)
     kill -0 "$pid" 2>/dev/null || break   # it exited: no point waiting
     sleep 10
   done
-  echo "  $2 did not start; see $LOGS/vllm-$2.log"; tail -30 "$LOGS/vllm-$2.log"; exit 1
+  echo "  $2 did not start; see $LOGS/$SERVER-$2.log"; tail -30 "$LOGS/$SERVER-$2.log"; exit 1
 }
 
-echo "=== starting vLLM (one GPU: the writer starts after the worker has taken its memory)"
-serve 0 8001 google/gemma-4-E4B-it gemma-4-e4b 131072 4 "${WORKER_MEM:-0.50}"
-wait_up 8001 gemma-4-e4b
-serve 0 8002 google/gemma-4-E2B-it gemma-4-e2b 131072 4 "${WRITER_MEM:-0.40}"
-wait_up 8002 gemma-4-e2b
+GATEWAY=()
+if [ "$BACKEND" = mlx ]; then
+  [ -n "$APPT" ] || { echo "apptainer not found"; exit 1; }
+  [ -x "$MLXPY" ] && [ -f "$SIF" ] || { echo "MLX environment missing: run scripts/greatlakes/setup_mlx.sh"; exit 1; }
+  echo "=== MLX on the GPU (driver above; mlx's CUDA 12 build needs a recent one)"
+  mlx - <<'PY' || { echo "PROBLEM: mlx cannot use the GPU"; exit 1; }
+import mlx.core as mx, importlib.metadata as md
+print("  mlx", md.version("mlx"), "device", mx.default_device(), {k: v for k, v in mx.device_info().items()
+      if k in ("device_name", "architecture", "memory_size")})
+a = mx.random.normal((2048, 2048)); print("  matmul ok:", float((a @ a).sum()) == float((a @ a).sum()))
+PY
+  echo "=== starting the MLX engine (LM Studio's mlx_engine; MLX 4-bit models)"
+  if [ "$STAGE" != gate ]; then
+    mlx_serve 8001 lmstudio-community/gemma-4-E4B-it-MLX-4bit gemma-4-e4b 131072 4
+    wait_up 8001 gemma-4-e4b
+    GATEWAY+=(--model "gemma-4-e4b=http://127.0.0.1:8001/v1@131072,arch=gemma4,quant=mlx-4bit,engine=mlx")
+  fi
+  mlx_serve 8002 lmstudio-community/gemma-4-E2B-it-MLX-4bit gemma-4-e2b 131072 4
+  wait_up 8002 gemma-4-e2b
+  GATEWAY+=(--model "gemma-4-e2b=http://127.0.0.1:8002/v1@131072,arch=gemma4,quant=mlx-4bit,engine=mlx")
+else
+  echo "=== starting vLLM (one GPU: the writer starts after the worker has taken its memory)"
+  if [ "$STAGE" != gate ]; then
+    serve 0 8001 google/gemma-4-E4B-it gemma-4-e4b 131072 4 "${WORKER_MEM:-0.50}"
+    wait_up 8001 gemma-4-e4b
+    GATEWAY+=(--model "gemma-4-e4b=http://127.0.0.1:8001/v1@131072,arch=gemma4")
+  fi
+  serve 0 8002 google/gemma-4-E2B-it gemma-4-e2b 131072 4 "${WRITER_MEM:-0.40}"
+  wait_up 8002 gemma-4-e2b
+  GATEWAY+=(--model "gemma-4-e2b=http://127.0.0.1:8002/v1@131072,arch=gemma4")
+fi
 nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv
 
 echo "=== gateway"
-.venv-team/bin/python -m madoc_agents.lmstudio_gateway --port 1234 \
-    --model gemma-4-e4b=http://127.0.0.1:8001/v1@131072,arch=gemma4 \
-    --model gemma-4-e2b=http://127.0.0.1:8002/v1@131072,arch=gemma4 > "$LOGS/gateway.log" 2>&1 &
+.venv-team/bin/python -m madoc_agents.lmstudio_gateway --port 1234 "${GATEWAY[@]}" > "$LOGS/gateway.log" 2>&1 &
 PIDS+=($!)
 sleep 3
+
+gate() {
+  echo "=== quality gate: the 66 components GGUF got wrong (their Mac/MLX: 66/66; your Mac MLX: 63/66; GGUF: 7/66; vLLM bf16: 9/66)"
+  .venv-team/bin/python scripts/team/compare_with_mac.py --ids scripts/greatlakes/gate_components.txt \
+      --out "$LOGS/gate.jsonl" | tee "$LOGS/gate.txt"
+  echo "=== 20 more (code2flow, MemGPT; their Mac: 18/20)"
+  .venv-team/bin/python scripts/team/compare_with_mac.py --out "$LOGS/gate20.jsonl" | tail -1
+}
+
+if [ "$STAGE" = gate ]; then
+  echo "=== one request (thinking off, as their check asks)"
+  curl -s --max-time 600 http://127.0.0.1:1234/v1/chat/completions -H 'Content-Type: application/json' \
+    -d '{"model":"gemma-4-e2b","messages":[{"role":"user","content":"Reply with the word OK"}],"temperature":0,"seed":0,"max_tokens":20,"reasoning_effort":"none"}'
+  echo
+  gate
+  echo "=== gate done $(date -u +%FT%TZ). Gate summary:"; tail -1 "$LOGS/gate.txt"
+  exit 0
+fi
 
 echo "=== madoc check (their check_models: loaded, full context, thinking off)"
 .venv-team/bin/madoc check examples/team/itsdangerous_small_madoc_d.toml || exit 1
@@ -107,11 +175,7 @@ if [ "$STAGE" = verify ]; then
   echo "=== probe: long prompts read whole, alone and 4 at once"
   .venv-team/bin/python -m madoc_agents.team_probe --team-repo work/team --database work/team.db \
       --roles worker writer --tokens 2000 30000 100000 --parallel 4
-  echo "=== quality gate: the 66 components GGUF got wrong (their Mac/MLX: 66/66; your Mac MLX: 63/66; GGUF: 7/66)"
-  .venv-team/bin/python scripts/team/compare_with_mac.py --ids scripts/greatlakes/gate_components.txt \
-      --out "$LOGS/gate.jsonl" | tee "$LOGS/gate.txt"
-  echo "=== 20 more (code2flow, MemGPT; their Mac: 18/20)"
-  .venv-team/bin/python scripts/team/compare_with_mac.py --out "$LOGS/gate20.jsonl" | tail -1
+  gate
   echo "=== itsdangerous_small, all three systems"
   rm -rf work/runs/itsdangerous_small
   scripts/team/run.sh itsdangerous_small && scripts/team/score.sh itsdangerous_small | sed -n '/## Runs/,/## All three/p'
