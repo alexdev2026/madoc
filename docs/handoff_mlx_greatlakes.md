@@ -217,6 +217,11 @@ Then `STAGE=verify`, then `STAGE=run,DATASET=sample`, then `DATASET=full` with a
 - **Time estimates:** earlier estimates were too pessimistic. Give ranges and check after
   the first job.
 
+- **Great Lakes' `/usr/local/bin/singularity` is a stub** that prints "Singularity is now only
+  available via the modules system" and exits 0. Never trust PATH or exit codes for it:
+  `scripts/greatlakes/container.sh` loads the module and checks for a version and a real
+  `exec echo`. (The first setup_mlx.sh run on Dec 3 did nothing and still said "done".)
+
 ## Constraints still in force
 
 - **Teammates' setup:** treat the teammates' worker and writer code as ground truth, and

@@ -30,17 +30,15 @@ step "Host"
 df -h "$MADOC_HOME" | tail -1 || true
 
 step "Apptainer"
-APPT=$(command -v apptainer || command -v singularity || true)
-if [ -z "$APPT" ] && type module >/dev/null 2>&1; then
-  module load apptainer 2>/dev/null || module load singularity 2>/dev/null || true
-  APPT=$(command -v apptainer || command -v singularity || true)
-fi
-[ -n "$APPT" ] || fail "neither apptainer nor singularity found (also tried: module load apptainer/singularity)"
-echo "$APPT: $("$APPT" --version 2>&1 | head -1 || true)"
+# shellcheck source=container.sh
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh"
+find_container_tool || fail "no working apptainer/singularity (tried: module load apptainer, module load singularity)"
+echo "$APPT: $("$APPT" --version 2>&1 | head -1)"
 run() { "$APPT" exec --bind "$MADOC_HOME" "$SIF" "$@"; }   # $HOME and /tmp are bound by default
 
 step "Container (Ubuntu 24.04) -> $SIF"
-[ -f "$SIF" ] || "$APPT" pull "$SIF" docker://ubuntu:24.04
+container_runs "$SIF" || { rm -f "$SIF"; "$APPT" pull "$SIF" docker://ubuntu:24.04; }
+container_runs "$SIF" || fail "the container does not run a command: $("$APPT" exec "$SIF" echo container-ok 2>&1 | tail -3)"
 echo "inside: $(run ldd --version 2>&1 | head -1 || true)"
 run test -x "$HOME/.local/bin/uv" || fail "uv ($HOME/.local/bin/uv) is not visible inside the container"
 
@@ -63,6 +61,7 @@ run test -x "$VENV/bin/python" || run env UV_PYTHON_PREFERENCE=only-managed "$HO
 run "$HOME/.local/bin/uv" pip install --python "$VENV/bin/python" --only-binary :all: \
     --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match -r "$REQ"
 SITE=$(run "$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+[[ "$SITE" == "$VENV"/* && -d "$SITE" ]] || fail "unexpected site-packages folder: $SITE"
 for d in mlx-engine/site-packages/*; do rm -rf "$SITE/$(basename "$d")"; cp -R "$d" "$SITE/"; done
 echo "vendored into $SITE: $(ls mlx-engine/site-packages | tr '\n' ' ')"
 

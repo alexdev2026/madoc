@@ -89,7 +89,9 @@ serve() {  # GPU PORT MODEL NAME CONTEXT PARALLEL MEMORY_FRACTION
 # LM Studio's MLX engine (madoc_agents.mlx_server) inside the Ubuntu container, on the GPU.
 # Repeat penalty 1.1 is LM Studio's default, which it applies although their client does not
 # ask for it: with it, replies are byte-identical to LM Studio's (docs/review_notes.md).
-APPT=$(command -v apptainer || command -v singularity || true)
+# shellcheck source=container.sh
+. "$REPO/scripts/greatlakes/container.sh"   # sets APPT; skips the cluster's do-nothing singularity stub
+APPT=""; [ "$BACKEND" = mlx ] && { find_container_tool || true; }
 MLX=("$APPT" exec --nv --bind "$MADOC_HOME" "$SIF" env HF_HOME="$MADOC_HOME/hf" HF_HUB_OFFLINE=1
      PYTHONPATH="$REPO/src" "$MLXPY")
 mlx() { "${MLX[@]}" "$@"; }
@@ -114,8 +116,10 @@ wait_up() {  # PORT NAME   (the server started last)
 
 GATEWAY=()
 if [ "$BACKEND" = mlx ]; then
-  [ -n "$APPT" ] || { echo "apptainer not found"; exit 1; }
-  [ -x "$MLXPY" ] && [ -f "$SIF" ] || { echo "MLX environment missing: run scripts/greatlakes/setup_mlx.sh"; exit 1; }
+  [ -n "$APPT" ] || { echo "PROBLEM: no working apptainer/singularity (module load apptainer/singularity failed)"; exit 1; }
+  echo "container tool: $APPT ($("$APPT" --version 2>&1 | head -1))"
+  container_runs "$SIF" || { echo "PROBLEM: the container $SIF does not run; run scripts/greatlakes/setup_mlx.sh"; exit 1; }
+  "${MLX[@]}" -c "import mlx_engine" 2>/dev/null || { echo "PROBLEM: MLX environment missing: run scripts/greatlakes/setup_mlx.sh"; exit 1; }
   echo "=== MLX on the GPU (driver above; mlx's CUDA 12 build needs a recent one)"
   mlx - <<'PY' || { echo "PROBLEM: mlx cannot use the GPU"; exit 1; }
 import mlx.core as mx, importlib.metadata as md
