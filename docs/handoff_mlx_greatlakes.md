@@ -47,6 +47,13 @@ Written Dec 3, 2026, at the end of a long session. The next session starts here.
   (Mac fixed order 97.3%). Every quality metric within ~0-4 points of their Mac/MLX run.
   Wall time: B1 3.5 min, B2 22 min, MADoc-D 199 min (388 worker tasks, 1.0M output tokens).
   Results: ~/Desktop/MaDoc/greatlakes-results/sample-219518/work/results/sample/.
+- **MADoc-D gets MADoc-R's writer rule (Dec 4):** `TeamWriter(rerun_unusable=True)`, on in
+  every madoc_d spec: an unusable reply is asked again with the records only, then the
+  target only, with the earlier reply and their feedback message (their report, section
+  4.6; their code for it was not available, so built from the report with their own
+  functions). Applied to finished runs by resuming with RETRY_FAILED=1 (only failed
+  writers are redone; attempt 1 repeats at temperature 0). Rehearsed on the Great Lakes
+  sample journals with the mock: 9 requests, 9 fixed, exports 291 -> 300.
 - **Next:** DATASET=full: ~3,670 targets (12x the sample), so roughly 35-50 GPU-hours;
   resumable, so several jobs back to back.
 

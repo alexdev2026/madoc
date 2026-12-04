@@ -11,8 +11,10 @@ repository's ``work/`` folder (gitignored), laid out by scripts/team/prepare.sh:
 Settings follow their runs (README, experiments/run_madoc.py, generation.py):
   * Baseline 1 and MADoc: 4 requests at once (their PARALLEL_REQUESTS and
     the models' "parallel" of 4); Baseline 2: 1 (their baseline_2.PARALLEL_REQUESTS).
-  * No retry of a reply that is not a usable docstring (TeamWriter raises a final
-    error); transient errors are retried 3 times with backoff.
+  * Baselines: no retry of a reply that is not a usable docstring (TeamWriter raises
+    a final error). MADoc-D: MADoc-R's writer rule (rerun_unusable: ask again with the
+    records only, then the target only, with the earlier reply and feedback).
+    Transient errors are retried 3 times with backoff.
   * Their worker re-asks for missing components itself: worker_retry_missing = false.
 """
 
@@ -54,7 +56,7 @@ max_docstring_chars = 100000     # their runs keep any usable docstring
 {worker}
 [agents.writer]
 factory = "madoc_agents.team:TeamWriter"
-options = {{ mode = "{system}", database = "{{spec_dir}}/{up}/work/team.db", calls_log = "{{spec_dir}}/{up}/work/runs/{dataset}/calls/{system}.jsonl" }}
+options = {{ mode = "{system}",{rerun} database = "{{spec_dir}}/{up}/work/team.db", calls_log = "{{spec_dir}}/{up}/work/runs/{dataset}/calls/{system}.jsonl" }}
 
 [store]
 factory = "madoc.skeletons.store:SQLiteArtifactStore"
@@ -83,7 +85,8 @@ def write_specs(out: Path) -> list[Path]:
             fields = dict(system=system, dataset=dataset, dataset_id=dataset.replace("/", "-"), up=up,
                           rel=f"examples/team/{name}", concurrency=CONCURRENCY[system])
             worker = WORKER.format(**fields) if system == "madoc_d" else ""
-            path.write_text(TEMPLATE.format(worker=worker, **fields), encoding="utf-8")
+            rerun = " rerun_unusable = true," if system == "madoc_d" else ""
+            path.write_text(TEMPLATE.format(worker=worker, rerun=rerun, **fields), encoding="utf-8")
             written.append(path)
     return written
 

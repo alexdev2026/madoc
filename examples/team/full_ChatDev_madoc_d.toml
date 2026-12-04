@@ -30,7 +30,7 @@ options = { database = "{spec_dir}/../../work/team.db", calls_log = "{spec_dir}/
 
 [agents.writer]
 factory = "madoc_agents.team:TeamWriter"
-options = { mode = "madoc_d", database = "{spec_dir}/../../work/team.db", calls_log = "{spec_dir}/../../work/runs/full/ChatDev/calls/madoc_d.jsonl" }
+options = { mode = "madoc_d", rerun_unusable = true, database = "{spec_dir}/../../work/team.db", calls_log = "{spec_dir}/../../work/runs/full/ChatDev/calls/madoc_d.jsonl" }
 
 [store]
 factory = "madoc.skeletons.store:SQLiteArtifactStore"

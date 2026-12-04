@@ -22,10 +22,16 @@ Outcomes, matching their runs:
   | their result                                   | orchestrator gets        |
   |------------------------------------------------|--------------------------|
   | docstring / artifact (even with missing parts) | success                  |
-  | reply that is not a usable docstring           | FatalAgentError (final, as in their runs: retrying a temperature-0 reply would make the model look better than it is) |
+  | reply that is not a usable docstring           | FatalAgentError (final, as in their runs: retrying a temperature-0 reply would make the model look better than it is), unless ``rerun_unusable`` (below) |
   | context limit                                  | ContextOverflowError -> CONTEXT_LIMIT |
   | model error with no reply, LM Studio down      | TransientAgentError (retried with backoff) |
   | worker: every call failed with a model error   | TransientAgentError      |
+
+``rerun_unusable = true`` (writer, ``madoc_d`` only) adds MADoc-R's writer rule as a fixed
+rule (their report, section 4.6): a reply that cannot be used is asked again with less
+context, attempt 2 with the dependency records only (no file), attempt 3 with the target
+only, each time with the earlier reply and their feedback message. Inside one task, so the
+attempts' calls and tokens count for it. Context limits and model errors are not rerun.
 
 Usage is summed from their per-call ``AgentCall`` log. With ``calls_log`` set,
 every call (prompt hash, response, tokens, timing) is appended as JSON lines.
@@ -70,11 +76,11 @@ from madoc.contracts.agents import (
 )
 
 try:  # their repository must be on sys.path (spec: python_path) and Python >= 3.12
-    from agents.calls import AgentCaller
+    from agents.calls import AgentCaller, hash_messages
     from agents.schemas import StoredComponent, StoredFileArtifact
     from agents.worker import analyse_file
     from agents.worker_prompt import SYSTEM_PROMPT as WORKER_PROMPT
-    from agents.writer import OUTPUT_TOKENS, write_docstring
+    from agents.writer import OUTPUT_TOKENS, select_dependencies, write_docstring
     from experiments.baseline_2 import create_context as baseline2_context
     from llm.client import ContextLimitError, ModelClient, ModelError, ModelUnavailableError
     from llm.models import PROFILES, Role, check_models, count_tokens
@@ -89,6 +95,9 @@ except ImportError as e:  # pragma: no cover - depends on the environment
         f"and Python >= 3.12 with pydantic and tokenizers (pip install -e '.[team]'): {e}") from e
 
 MODES = ("madoc_d", "baseline_1", "baseline_2")
+# MADoc-R's writer feedback message (their report, section 4.6: agents/writer.py).
+RERUN_FEEDBACK = ("That reply cannot be used: {reason}. Reply again with only the docstring for the {kind} "
+                  "`{name}`: its text, without the code, without quotes and without a code block.")
 _ROLE_NAMES = {"worker": Role.WORKER, "writer": Role.WRITER, "reducer": Role.REDUCER,
                "orchestrator": Role.ORCHESTRATOR}
 
@@ -293,14 +302,18 @@ class TeamWriter:
     baseline requests (``"baseline_1"`` / ``"baseline_2"``). ``mode`` must equal
     the run's ``[config].mode``."""
 
-    def __init__(self, *, mode: str = "madoc_d", **runtime_options: Any) -> None:
+    def __init__(self, *, mode: str = "madoc_d", rerun_unusable: bool = False, **runtime_options: Any) -> None:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, not {mode!r}")
+        if rerun_unusable and mode != "madoc_d":
+            raise ValueError("rerun_unusable is MADoc's writer rule; the baselines send one request")
         self.mode = mode
+        self.rerun_unusable = rerun_unusable
         self.rt = runtime(**runtime_options)
 
     def describe(self) -> dict[str, Any]:
-        return {"role": "writer", "mode": self.mode, **self.rt.describe()}
+        rule = {"rerun_unusable": "records only, then target only (MADoc-R's rule)"} if self.rerun_unusable else {}
+        return {"role": "writer", "mode": self.mode, **rule, **self.rt.describe()}
 
     def self_check(self, index: Any) -> list[str]:
         # The MADoc writer may call the reducer (only if an input exceeds the
@@ -324,8 +337,11 @@ class TeamWriter:
         component_source = self.rt.db().get_component_source(cid)
         log: list[AgentCall] = []
         if self.mode == "madoc_d":
+            artifacts = _StoredArtifacts(request.artifacts)
             result = write_docstring(self.rt.caller, component, component_source, source, metadata,
-                                     _StoredArtifacts(request.artifacts), log).docstring
+                                     artifacts, log).docstring
+            if self.rerun_unusable:
+                result = self._rerun(request.task_id, component, component_source, metadata, artifacts, result, log)
         else:
             result = self._baseline(request.task_id, component, component_source, file_id, log)
         usage = self.rt.usage(log, request.task_id)
@@ -337,6 +353,34 @@ class TeamWriter:
         if result.response is None:  # the model never replied: a model or reducer error
             raise _with(TransientAgentError(error[:500]), usage)
         raise _with(FatalAgentError(f"unusable reply: {error[:300]}"), usage)
+
+    def _rerun(self, task_id: str, component: Any, component_source: str, metadata: Any, artifacts: Any,
+               result: GeneratedDocstring, log: list[AgentCall]) -> GeneratedDocstring:
+        """MADoc-R's rule for a reply that cannot be used: ask again with less context (the
+        dependency records without the file, then the target alone), adding the earlier
+        reply and the feedback message. Not for a context limit or a model error (no reply)."""
+        if result.docstring is not None or result.response is None or (result.error or "").startswith("context limit"):
+            return result
+        records, _ = select_dependencies(metadata, component.component_id, artifacts)
+        contexts = [f"<dependencies>\n{records}\n</dependencies>"] if records else []
+        contexts.append(None)  # the target only (Baseline 1's input)
+        for context in contexts:
+            messages = create_messages(WRITER_PROMPT, component, component_source, context)
+            messages += [{"role": "assistant", "content": result.response or ""},
+                         {"role": "user", "content": RERUN_FEEDBACK.format(
+                             reason=result.error, kind=component.kind, name=component.name)}]
+            try:
+                response = self.rt.caller.call(log, Role.WRITER, task_id, messages, max_tokens=OUTPUT_TOKENS)
+            except ContextLimitError:
+                return result  # the earlier unusable reply stands
+            except ModelError as e:  # no reply: a transient error, so the executor retries the task
+                return GeneratedDocstring(component.component_id, hash_messages(messages), None, error=str(e))
+            docstring, error = read_response(response.text, response.finish_reason)
+            result = GeneratedDocstring(component.component_id, hash_messages(messages), docstring, error=error,
+                                        response=response.text, finish_reason=response.finish_reason)
+            if docstring is not None:
+                break
+        return result
 
     def _baseline(self, task_id: str, component: Any, component_source: str, file_id: str,
                   log: list[AgentCall]) -> GeneratedDocstring:

@@ -61,13 +61,13 @@ def env(tmp_path_factory):
     return dict(tmp=tmp, db=str(db_path), tok=str(tmp / "tok"), full=full, small=small)
 
 
-def _run(env, mode, index, server, *, profiles=None, concurrency=1, name="r", calls=True):
+def _run(env, mode, index, server, *, profiles=None, concurrency=1, name="r", calls=True, writer_options=None):
     cfg = OrchestratorConfig(mode=mode, context_owner="agent", worker_retry_missing=False, max_concurrency=concurrency,
                              retry_backoff_s=0.0, max_docstring_chars=100_000)
     opts = dict(database=env["db"], base_url=server.base_url, tokenizers_dir=env["tok"], profiles=profiles or {},
                 calls_log=str(env["tmp"] / f"{name}.jsonl") if calls else None)
     worker = team.TeamWorker(**opts) if mode == "madoc_d" else None
-    writer = team.TeamWriter(mode=mode, **opts)
+    writer = team.TeamWriter(mode=mode, **opts, **(writer_options or {}))
     journal = env["tmp"] / f"{name}.sqlite"
     store = SQLiteArtifactStore(env["tmp"] / f"{name}-art.sqlite", namespace=name)
     summary = run(index, cfg, Agents(worker=worker, writer=writer), store, journal, run_id=name)  # type: ignore[arg-type]
@@ -167,6 +167,94 @@ def test_unusable_reply_is_final_as_in_their_runs(env):
     assert summary.status_counts["failed"] == 1 and summary.retries == 0
     failed = [a for a in journal.attempts("unusable") if a["outcome"] == "failed"]
     assert len(failed) == 1 and "unusable reply" in failed[0]["error"] and failed[0]["llm_calls"] == 1
+
+
+class _CodeFirst(TeamMockServer):
+    """Writer requests for `name` get code (unusable) for the first `bad` of them."""
+
+    def __init__(self, name: str, bad: int, **kw):
+        super().__init__(**kw)
+        self.name, self.bad, self.asked = name, bad, []
+
+    def _reply(self, path, body):
+        status, payload = super()._reply(path, body)
+        text = json.dumps(body.get("messages", []))
+        if status == 200 and not body.get("response_format") and f"`{self.name}`" in text:
+            self.asked.append(body["messages"])
+            if len(self.asked) <= self.bad:
+                payload["choices"][0]["message"]["content"] = f"def {self.name}():\n    return 1"
+        return status, payload
+
+
+def _writer_target(env):
+    # A function of exc.py/encoding.py whose writer reads records of another file, if any.
+    idx = env["small"].index
+    names = [c.component_id.rsplit("::", 1)[1] for c in idx.eligible_components()]
+    return sorted(n for n in names if "." not in n and names.count(n) == 1 and n[0].islower())[0]
+
+
+def test_madoc_d_unusable_reply_is_final_without_the_rerun_rule(env):
+    name = _writer_target(env)
+    with _CodeFirst(name, 1, loaded=LOADED) as llm:
+        summary, _ = _run(env, "madoc_d", env["small"].index, llm, name="norerun")
+    assert summary.by_kind["writer"]["failed"] == 1 and len(llm.asked) == 1
+
+
+@pytest.mark.parametrize("bad, attempts", [(1, 2), (2, 3), (3, 3)])
+def test_madoc_d_rerun_rule_less_context_with_feedback(env, bad, attempts):
+    """MADoc-R's rule as a fixed rule: attempt 2 without the file, attempt 3 the target only,
+    each with the earlier reply and the feedback message; at most 3 requests."""
+    name = _writer_target(env)
+    with _CodeFirst(name, bad, loaded=LOADED) as llm:
+        summary, journal = _run(env, "madoc_d", env["small"].index, llm, name=f"rerun{bad}",
+                                writer_options={"rerun_unusable": True})
+    assert len(llm.asked) == attempts
+    assert summary.by_kind["writer"].get("failed", 0) == (1 if bad == 3 else 0)
+    first, *later = llm.asked
+    assert len(first) == 2 and '<file path="' in first[1]["content"]
+    assert "<dependencies>" in first[1]["content"] and "<dependencies>" in llm.asked[1][1]["content"]  # attempt 2: records
+    for previous, messages in zip(llm.asked, later):
+        assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"]
+        assert '<file path="' not in messages[1]["content"]  # never the file again
+        assert messages[2]["content"] == f"def {name}():\n    return 1"
+        assert messages[3]["content"] == team.RERUN_FEEDBACK.format(
+            reason="the response contains code instead of a docstring", kind="function", name=name)
+        assert messages[0] == first[0]  # the same system prompt
+    if attempts == 3:
+        assert "<context>" not in llm.asked[2][1]["content"]  # attempt 3: the target only
+        assert llm.asked[2][1]["content"].split("<target>")[1] == first[1]["content"].split("<target>")[1]
+    # Calls are counted for the task: one attempt in the journal, all its requests.
+    task = [a for a in journal.attempts(f"rerun{bad}") if a["task_id"] == f"writer:{name}" or name in a["task_id"]]
+    assert len(task) == 1 and task[0]["llm_calls"] == attempts
+
+
+def test_rule_applied_to_a_finished_run_redoes_only_its_failed_writers(env):
+    """The Great Lakes pass: a MADoc-D run made without the rule, resumed with --retry-failed
+    and the rule on, sends requests only for the failed writer and fixes it."""
+    name, idx = _writer_target(env), env["small"].index
+    cfg = OrchestratorConfig(mode="madoc_d", context_owner="agent", worker_retry_missing=False, max_concurrency=1,
+                             retry_backoff_s=0.0, max_docstring_chars=100_000)
+    journal = env["tmp"] / "pass.sqlite"
+    store = SQLiteArtifactStore(env["tmp"] / "pass-art.sqlite", namespace="pass")
+    opts = dict(database=env["db"], tokenizers_dir=env["tok"], calls_log=None)
+    with _CodeFirst(name, 1, loaded=LOADED) as llm:
+        agents = Agents(worker=team.TeamWorker(base_url=llm.base_url, **opts),
+                        writer=team.TeamWriter(mode="madoc_d", base_url=llm.base_url, **opts))
+        first = run(idx, cfg, agents, store, journal, run_id="pass")  # type: ignore[arg-type]
+    assert first.by_kind["writer"]["failed"] == 1
+    with _CodeFirst(name, 1, loaded=LOADED) as llm:  # attempt 1 is unusable again (temperature 0)
+        agents = Agents(worker=team.TeamWorker(base_url=llm.base_url, **opts),
+                        writer=team.TeamWriter(mode="madoc_d", rerun_unusable=True, base_url=llm.base_url, **opts))
+        again = run(idx, cfg, agents, store, journal, run_id="pass", resume=True, retry_failed=True)  # type: ignore[arg-type]
+        assert len(llm.requests) == 2 and len(llm.asked) == 2  # only that writer: attempt 1, then records only
+    assert again.by_kind["writer"].get("failed", 0) == 0
+    docs = RunJournal(journal).docstrings("pass")
+    assert any(cid.endswith(f"::{name}") for cid in docs) and len(docs) == first.by_kind["writer"]["succeeded"] + 1
+
+
+def test_rerun_rule_is_madoc_only(env):
+    with pytest.raises(ValueError):
+        team.TeamWriter(mode="baseline_1", rerun_unusable=True, database=env["db"], base_url="http://127.0.0.1:9/v1")
 
 
 def test_context_limit_without_sending(env):
