@@ -64,6 +64,11 @@ SITE=$(run "$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()[
 [[ "$SITE" == "$VENV"/* && -d "$SITE" ]] || fail "unexpected site-packages folder: $SITE"
 for d in mlx-engine/site-packages/*; do rm -rf "$SITE/$(basename "$d")"; cp -R "$d" "$SITE/"; done
 echo "vendored into $SITE: $(ls mlx-engine/site-packages | tr '\n' ' ')"
+# The Ubuntu image has no CA certificates, so HTTPS from Python in the container fails
+# ("unable to get local issuer certificate"). Use certifi's bundle from the venv; Python and
+# Hugging Face's Rust downloader (hf_xet) both read SSL_CERT_FILE.
+CERTS=$(run "$VENV/bin/python" -m certifi)
+[[ "$CERTS" == "$VENV"/* ]] || fail "certifi's certificate bundle not found in $VENV ($CERTS)"
 
 step "Imports (mlx's CUDA build needs the NVIDIA driver: on a login node it is checked in the GPU job)"
 run "$VENV/bin/python" - <<'PY'
@@ -96,7 +101,7 @@ if [ "${SKIP_MODELS:-0}" = 1 ]; then
   echo "SKIP_MODELS=1: not downloading the models"
 else
   step "Models (MLX 4-bit, as LM Studio) -> $MADOC_HOME/hf"
-  run env HF_HOME="$MADOC_HOME/hf" "$VENV/bin/python" - <<'PY'
+  run env HF_HOME="$MADOC_HOME/hf" SSL_CERT_FILE="$CERTS" "$VENV/bin/python" - <<'PY'
 import hashlib
 from pathlib import Path
 from huggingface_hub import snapshot_download

@@ -222,6 +222,11 @@ Then `STAGE=verify`, then `STAGE=run,DATASET=sample`, then `DATASET=full` with a
   `scripts/greatlakes/container.sh` loads the module and checks for a version and a real
   `exec echo`. (The first setup_mlx.sh run on Dec 3 did nothing and still said "done".)
 
+- **The Ubuntu container has no CA certificates**: Python HTTPS inside it fails with
+  "unable to get local issuer certificate". setup_mlx.sh sets `SSL_CERT_FILE` to certifi's
+  bundle from the venv (hf_xet honours it too). Login nodes also have no NVIDIA driver, so
+  mlx's CUDA build cannot even be imported there; the GPU job checks it.
+
 ## Constraints still in force
 
 - **Teammates' setup:** treat the teammates' worker and writer code as ground truth, and
