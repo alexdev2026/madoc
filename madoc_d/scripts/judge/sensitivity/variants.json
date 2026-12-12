@@ -1,0 +1,87 @@
+[
+  {
+    "component": "Browser.press",
+    "fact_from": "key_press (metagpt/utils/a11y_tree.py)",
+    "base": "Presses a key combination on the current page and waits for the page to settle.\n\n{FACT}\n\nArgs:\n    key_comb: The key combination to press, e.g. 'Enter' or 'Meta+A'.\n\nReturns:\n    The result of waiting for the page after the key press.",
+    "correct": "On platforms other than Mac, a 'Meta' modifier in key_comb is sent as 'Control'.",
+    "wrong": "On Mac, a 'Control' modifier in key_comb is sent as 'Meta' instead."
+  },
+  {
+    "component": "BasePostProcessPlugin.run_extract_content_from_output",
+    "fact_from": "extract_content_from_output (metagpt/utils/repair_llm_raw_output.py)",
+    "base": "Extracts the content block from raw LLM output.\n\n{FACT}\n\nArgs:\n    content: The raw LLM output.\n    right_key: The closing marker of the content block.\n\nReturns:\n    The extracted content as a string.",
+    "correct": "If the output has no [CONTENT]...[/CONTENT] block, the output is returned stripped but otherwise unchanged.",
+    "wrong": "If the output has no [CONTENT]...[/CONTENT] block, an empty string is returned instead of the output."
+  },
+  {
+    "component": "WriteDirectory.run",
+    "fact_from": "OutputParser.extract_struct (metagpt/utils/common.py)",
+    "base": "Asks the LLM for a tutorial directory on a topic and parses its reply into a dictionary.\n\nArgs:\n    topic: The tutorial topic.\n    *args: Unused.\n    **kwargs: Unused.\n\nReturns:\n    The directory as a dictionary. {FACT}",
+    "correct": "It is empty if the reply contains no {...} block; an Exception is raised if the block cannot be parsed.",
+    "wrong": "A ValueError is raised if the reply contains no {...} block, so the result is never empty."
+  },
+  {
+    "component": "CodeExecutorAgent._get_compatible_context",
+    "fact_from": "remove_images (autogen_agentchat/utils/_utils.py)",
+    "base": "Returns the messages in a form the model client can accept.\n\nIf the model supports vision, the messages are returned unchanged. {FACT}\n\nArgs:\n    model_client: The model client whose capabilities are checked.\n    messages: The messages to prepare.\n\nReturns:\n    The messages to send to the model.",
+    "correct": "Otherwise each user message whose content is a list is replaced by a text-only user message; other messages are kept.",
+    "wrong": "Otherwise every message that contains an image is dropped from the list; the remaining messages are kept."
+  },
+  {
+    "component": "Ruby.assert_dependencies",
+    "fact_from": "is_installed (code2flow/model.py)",
+    "base": "Checks that the tool needed to parse Ruby files is available.\n\nRaises:\n    AssertionError: {FACT}",
+    "correct": "If no executable file named 'ruby-parse' is found in any directory on PATH.",
+    "wrong": "If the Ruby 'parser' gem is not listed in the output of 'gem list'.",
+    "omitted": "If it is not available."
+  },
+  {
+    "component": "NodeExecutorFactory.create_executors",
+    "fact_from": "iter_node_registrations (runtime/node/registry.py)",
+    "base": "Builds an executor for every registered node type.\n\n{FACT}\n\nArgs:\n    context: The execution context passed to each executor.\n    subgraphs: Subgraphs passed to each executor, if any.\n\nReturns:\n    A dictionary mapping each node type name to its executor.",
+    "correct": "The built-in node types are loaded into the registry first, so they are always included.",
+    "wrong": "The built-in node types are not loaded; only types registered before this call are included."
+  },
+  {
+    "component": "autogenstudio/web/deps.py::get_current_user",
+    "fact_from": "get_auth_manager (autogenstudio/web/auth/dependencies.py)",
+    "base": "Returns the ID of the user making the request.\n\nThe ID is taken from the request state when the auth middleware has set it. Otherwise, if authentication is disabled, the default user ID is returned.\n\nArgs:\n    request: The incoming request.\n\nReturns:\n    The user's ID.\n\nRaises:\n    HTTPException: 401 if authentication is required. {FACT}",
+    "correct": "500 if the application has no auth manager.",
+    "wrong": "Never for a missing auth manager: the default ID is returned."
+  },
+  {
+    "component": "Document.load",
+    "fact_from": "aread (metagpt/utils/common.py)",
+    "base": "Loads a document from a file.\n\nIf project_path is given and contains the file, the document's root_path is set relative to it and its filename to the bare file name. {FACT}\n\nArgs:\n    filename: The file to load.\n    project_path: The project root, if any.\n\nReturns:\n    The document, or None if the file does not exist.",
+    "correct": "A file that is not valid UTF-8 is decoded with an automatically detected encoding.",
+    "wrong": "A file that is not valid UTF-8 makes the method raise a UnicodeDecodeError."
+  },
+  {
+    "component": "STRole.load_from",
+    "fact_from": "Scratch.init_scratch_from_path (metagpt/ext/stanford_town/memory/scratch.py)",
+    "base": "Loads the role's saved memory from its storage directory.\n\nPoints the associative and spatial memory at the files under bootstrap_memory/. {FACT}",
+    "correct": "The scratch is a new Scratch built from the fields in bootstrap_memory/scratch.json.",
+    "wrong": "The scratch is a Scratch with default fields; bootstrap_memory/scratch.json is not read."
+  },
+  {
+    "component": "registry.py::register_edge_condition",
+    "fact_from": "register_edge_condition_schema (schema_registry/registry.py)",
+    "base": "Registers a new edge condition type and its configuration schema.\n\nArgs:\n    name: The name of the edge condition type.\n    config_cls: The configuration class.\n    manager_cls: The manager class.\n    summary: A short description, if any.\n\nRaises:\n    RegistryError: If an edge condition type with this name is already registered.\n    {FACT}",
+    "correct": "SchemaRegistrationError: If a schema with this name exists with a different config class.",
+    "wrong": "KeyError: If a schema with this name already exists with any config class."
+  },
+  {
+    "component": "workflow_storage.py::validate_workflow_filename",
+    "fact_from": "get_server_logger (utils/structured_logger.py)",
+    "base": "Checks a workflow filename and returns it in clean form.\n\nArgs:\n    filename: The filename to check.\n    require_yaml_extension: Whether the name must end in .yaml or .yml.\n\nReturns:\n    The bare filename, stripped of surrounding whitespace.\n\nRaises:\n    ValidationError: If the name is empty, has characters other than letters, digits, '.', '_' and '-', or lacks a required YAML extension.\n    SecurityError: If the name contains '..' or starts with a path separator. {FACT}",
+    "correct": "The attempt is first logged as a security event in the server log file (SERVER_LOG_FILE, by default logs/server.log).",
+    "wrong": "The attempt is first printed to standard output only; nothing is written to the server log file."
+  },
+  {
+    "component": "error_handler.py::handle_general_exception",
+    "fact_from": "get_server_logger (utils/structured_logger.py)",
+    "base": "Handles an unexpected exception by logging it and returning a generic error response.\n\n{FACT} Internal details are not sent to the client unless ENVIRONMENT is 'development', when the exception type, message and traceback are included.\n\nArgs:\n    request: The request that failed.\n    exc: The exception.\n\nReturns:\n    A 500 JSON response with an INTERNAL_ERROR error.",
+    "correct": "The exception is logged by the shared server logger, which writes to SERVER_LOG_FILE (by default logs/server.log).",
+    "wrong": "The exception is logged to a new file created for each request and named after its correlation ID."
+  }
+]

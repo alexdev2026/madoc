@@ -1,0 +1,28 @@
+# REAL local model via Ollama on a small part of itsdangerous (exc.py + encoding.py, 17 components).
+#   madoc run examples/ollama/small_madoc_d.toml --run-id ollama-madoc_d
+# Ollama serves qwen2.5-coder:7b with a 4096-token context and SILENTLY TRUNCATES longer prompts,
+# so the budgets below must add up to 4096. If you raise Ollama's context
+# (OLLAMA_CONTEXT_LENGTH=16384 ollama serve), raise context_window to match.
+journal = "../runs/ollama.sqlite"
+export_dir = "../runs/exports"
+
+[index]
+path = "../data/itsdangerous_small/index.json"
+references = "../data/itsdangerous_small/references.json"
+
+[config]
+mode = "madoc_d"
+context_window = 4096           # = Ollama's runtime context (ollama ps -> CONTEXT)
+prompt_overhead_tokens = 512    # system prompt + section headers
+worker_output_tokens = 1536     # = worker max_tokens
+writer_output_tokens = 512      # = writer max_tokens
+reducer_output_tokens = 512
+max_concurrency = 1             # one request at a time: Ollama may split its context across parallel slots
+
+[agents.worker]
+factory = "madoc.skeletons.agents:SkeletonWorker"
+options = { base_url = "http://localhost:11434/v1", model = "qwen2.5-coder:7b", max_tokens = 1536, timeout_s = 900 }
+
+[agents.writer]
+factory = "madoc.skeletons.agents:SkeletonWriter"
+options = { base_url = "http://localhost:11434/v1", model = "qwen2.5-coder:7b", max_tokens = 512, timeout_s = 900 }

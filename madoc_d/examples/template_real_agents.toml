@@ -1,0 +1,38 @@
+# TEMPLATE for a real run. The factories below are placeholders: point them at
+# the real implementations once they exist, then:
+#   madoc check examples/template_real_agents.toml      # conformance of every component
+#   madoc run   examples/template_real_agents.toml --dry-run
+#   madoc run   examples/template_real_agents.toml
+run_id = "madoc_r-itsdangerous-v1"
+journal = "runs/journal.sqlite"
+export_dir = "runs/exports"
+python_path = ["../../madoc-agents/src"]        # where teammates' packages live, if not installed
+
+[index]
+path = "data/itsdangerous/index.json"           # written by the real preprocessor (interop.index_files)
+references = "data/itsdangerous/references.json"
+
+[config]
+mode = "madoc_d"
+context_window = 32768                          # = the context length the model is loaded with (D1)
+max_concurrency = 4                             # = LM Studio "Max Concurrent Predictions"
+
+[agents.worker]
+factory = "madoc_agents.worker:make_worker"     # PLACEHOLDER
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID", temperature = 0.0 }
+
+[agents.writer]
+factory = "madoc_agents.writer:make_writer"     # PLACEHOLDER
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID", temperature = 0.0 }
+
+[agents.reducer]
+factory = "madoc_agents.reducer:make_reducer"   # PLACEHOLDER (optional)
+options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID" }
+
+# [store]                                       # Qdrant store (optional; default in-memory)
+# factory = "madoc_store.qdrant:QdrantArtifactStore"
+# options = { url = "http://localhost:6333", collection = "madoc-itsdangerous" }
+
+# [policy.scheduling]                           # MADoc-R (optional; makes the run "madoc_r")
+# factory = "madoc_r.policies:LLMScheduler"
+# options = { base_url = "http://localhost:1234/v1", model = "MODEL-ID" }

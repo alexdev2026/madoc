@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "madoc"
+version = "0.1.0"
+description = "MADoc: multi-agent repository-level docstring generation"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+madoc = "madoc.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "networkx>=3"]
+# The teammates' worker/writer agents (src/madoc_agents/team.py imports their code,
+# which needs Python >= 3.12 and these). The orchestrator itself stays stdlib-only.
+team = ["pydantic>=2.12", "tokenizers>=0.23"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: end-to-end runs over a vendored repo",
+]

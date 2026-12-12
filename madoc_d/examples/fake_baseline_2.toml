@@ -1,0 +1,16 @@
+# Runnable now: Baseline 2 with the FAKE writer. Baselines only need a writer.
+#   madoc run examples/fake_baseline_2.toml
+journal = "runs/journal.sqlite"
+export_dir = "runs/exports"
+
+[index]
+path = "data/itsdangerous/index.json"
+references = "data/itsdangerous/references.json"
+
+[config]
+mode = "baseline_2"
+context_window = 32768
+max_concurrency = 4
+
+[agents.writer]
+factory = "madoc.testing.fakes:FakeWriter"
