@@ -25,7 +25,7 @@ TOK="$ROOT/tokenizers"
 for repo in lmstudio-community/gemma-4-E4B-it-MLX-4bit lmstudio-community/gemma-4-E2B-it-MLX-4bit \
             lmstudio-community/Qwen3.5-4B-MLX-4bit; do
   dir="$TOK/${repo#*/}"
-  [ -f "$dir/tokenizer.json" ] || uvx -q --from huggingface_hub hf download "$repo" tokenizer.json --local-dir "$dir" >/dev/null
+  [ -f "$dir/tokenizer.json" ] || uvx -q --from huggingface_hub hf download "$repo" tokenizer.json --local-dir "$dir" >/dev/null 2>&1
   echo "  $dir/tokenizer.json"
 done
 
