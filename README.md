@@ -13,7 +13,7 @@ the target plus the raw source of every dependency (Baseline 2).
 | Folder | What it holds |
 |---|---|
 | `pipeline/` | Preprocessing (repositories → cleaned code, components, dependencies, in `data/madoc.db`), the worker and writer agents, Baselines 1 and 2, and the evaluation (usability, Google style, parameters, exceptions, returns, ROUGE-L / METEOR / BLEU). Its guide: [`pipeline/README.md`](pipeline/README.md). |
-| `madoc_d/` | MADoc-D: the deterministic orchestrator (`src/madoc/orchestration/`), the adapter that runs the pipeline's agents under it (`src/madoc_agents/team.py`), run scripts for a Mac and for the Great Lakes cluster, and the LLM-as-a-judge evaluation (`scripts/judge/`). |
+| `madoc_d/` | MADoc-D: the deterministic orchestrator (`src/madoc/orchestration/`), the adapter that runs the pipeline's agents under it (`src/madoc_agents/team.py`), and run scripts for a Mac and for the Great Lakes cluster. |
 | `madoc_r/` | MADoc-R, the agentic orchestrator. *(to be added)* |
 | `data/madoc-data.tar.gz` | The database (`madoc.db`: 13 repositories, their components and dependencies, and every saved run), WordNet for METEOR, and the itsdangerous sources some tests need. `scripts/setup.sh` unpacks it. |
 | `scripts/` | `setup.sh` (one-time setup) and `demo.sh` (an end-to-end check with no models). |
@@ -66,17 +66,6 @@ data, worker, writer, MADoc-D, both baselines and the scoring run end to end.
 [`madoc_d/docs/greatlakes.md`](madoc_d/docs/greatlakes.md) is a step-by-step guide: setup,
 a quality gate that checks the cluster's replies against the Mac's, and the runs
 (`scripts/greatlakes/job.sbatch`). The sample takes about 4 GPU-hours on one A40.
-
-## 5. LLM-as-a-judge
-
-`madoc_d/scripts/judge/` grades docstrings against the code with Claude (blinded, rubric of six
-criteria, Message Batches). It needs an Anthropic API account and costs real money (about
-$0.20 for 1,443 docstrings with Claude Haiku 5.5). See the module docstrings of `judge.py`,
-`build_inputs.py` and `analyze.py`; the offline tests run with:
-
-```bash
-cd madoc_d && .venv-team/bin/python -m pytest -q scripts/judge
-```
 
 ## Authors
 

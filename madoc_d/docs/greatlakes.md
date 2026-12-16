@@ -191,7 +191,7 @@ sbatch --account=$ACCOUNT --time=24:00:00 --export=ALL,MADOC_HOME=$MADOC_HOME,ST
   If `$MADOC_HOME` doesn't expand in that command, use the full path. On Great
   Lakes, `echo $MADOC_HOME` shows it.
 
-## The generated docstrings, for another evaluation (e.g. an LLM judge)
+## The generated docstrings, for other evaluations (e.g. human grading)
 
 They are in the results folder you copy back (`work/results/DATASET/`):
 - `score.db`: a copy of their database with the Great Lakes runs added as run IDs
@@ -201,7 +201,7 @@ They are in the results folder you copy back (`work/results/DATASET/`):
 
   ```bash
   cd ~/Desktop/MaDoc/madoc-orchestrator
-  python3 scripts/team/export_for_judge.py PATH/TO/work/results/sample ~/Desktop/MaDoc/greatlakes-results/judge-sample
+  python3 scripts/team/export_docstrings.py PATH/TO/work/results/sample ~/Desktop/MaDoc/greatlakes-results/docstrings-sample
   ```
 
   `components.jsonl` has one line per component (code without docstrings, the original

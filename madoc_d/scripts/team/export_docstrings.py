@@ -1,12 +1,12 @@
 """Write the generated docstrings of a scored dataset as flat files for another evaluation
-(e.g. an LLM judge): for each target component, its code (docstrings removed, as the
+(e.g. human grading): for each target component, its code (docstrings removed, as the
 writer saw it), the original docstring (the reference) and every system's docstring.
 
-    python3 scripts/team/export_for_judge.py RESULTS_DIR [OUT_DIR]
+    python3 scripts/team/export_docstrings.py RESULTS_DIR [OUT_DIR]
 
 RESULTS_DIR is what scripts/team/score.sh writes (work/results/sample, or a copy pulled
 from Great Lakes): it reads scored.jsonl and score.db there. OUT_DIR (default
-RESULTS_DIR/judge) gets:
+RESULTS_DIR/docstrings) gets:
 
   components.jsonl  one line per component: component_id, repository, path, kind,
                     qualified_name, signature, code, reference, systems:
@@ -38,7 +38,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     results = Path(argv[0])
-    out = Path(argv[1]) if len(argv) == 2 else results / "judge"
+    out = Path(argv[1]) if len(argv) == 2 else results / "docstrings"
     rows = [json.loads(line) for line in (results / "scored.jsonl").open(encoding="utf-8")]
     db = sqlite3.connect(f"file:{results / 'score.db'}?mode=ro", uri=True)
 
