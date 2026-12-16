@@ -14,7 +14,7 @@ export MADOC_TEAM_BASE_URL="http://127.0.0.1:$PORT/v1" MADOC_TEAM_NO_REDUCER=1
 .venv-team/bin/python -m madoc_agents.team_mock --port "$PORT" \
   --loaded gemma-4-e4b=131072 gemma-4-e2b=131072 qwen3.5-4b=262144 > /dev/null 2>&1 &
 MOCK=$!
-trap 'kill $MOCK 2>/dev/null' EXIT
+trap 'kill $MOCK 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do curl -sf "$MADOC_TEAM_BASE_URL/models" >/dev/null && break; sleep 0.2; done
 rm -rf work/runs/itsdangerous_small work/results/itsdangerous_small
 mkdir -p work/logs
