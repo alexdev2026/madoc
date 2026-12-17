@@ -69,4 +69,4 @@ a quality gate that checks the cluster's replies against the Mac's, and the runs
 
 ## Authors
 
-*(team names and who built which part)*
+Alanna Qiu, Alexander Devine, Gautham Santhosh and Mythri Srinivasa (University of Michigan).

@@ -203,7 +203,7 @@ class OrchestratorCore:
         Not SUCCEEDED: IllegalTransition.
 
         Note: on a ``stopped`` core the reset task is SKIPPED, like every other
-        task that is not yet done (see docs/review_notes.md b14)."""
+        task that is not yet done."""
         self._require(task_id, TaskStatus.SUCCEEDED, "reset")
         self._set(task_id, TaskState(TaskStatus.PENDING))
         demoted = [d for d in self._dependents[task_id] if self.status(d) is TaskStatus.READY]

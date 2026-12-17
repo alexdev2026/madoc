@@ -33,7 +33,7 @@ class OrchestratorConfig:
     max_attempts: int = 3  # per task, across transient + invalid-output errors
     retry_backoff_s: float = 1.0  # base for exponential backoff (tests set 0)
 
-    # Failure handling (see docs/orchestrator_scope.md section "Failure policy")
+    # Failure handling
     failure_policy: FailurePolicyName = "degrade"
 
     # Writer context selection (MADoc-D)

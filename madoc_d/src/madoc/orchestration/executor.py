@@ -299,7 +299,7 @@ class _Outcome:
 class _RunStoreView:
     """Read-only store view for context selection: only artifacts whose artifact
     task SUCCEEDED in THIS run are visible (the store may hold stale artifacts
-    from other runs; see docs/review_notes.md b2)."""
+    from other runs)."""
 
     def __init__(self, store: ArtifactStore, visible: frozenset[str]) -> None:
         self._store = store

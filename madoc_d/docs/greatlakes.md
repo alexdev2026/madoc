@@ -4,7 +4,7 @@
 
 The writer's docstring format depends on the exact model build: on the 66-component
 quality gate, the MLX 4-bit build gives 63-66 usable replies, GGUF 7 and Google's
-full-precision weights on vLLM 9 (`docs/review_notes.md`). So Great Lakes runs **the
+full-precision weights on vLLM 9. So Great Lakes runs **the
 same MLX 4-bit files with LM Studio's own MLX engine** (`mlx_engine`, copied from LM
 Studio on the Mac with its library versions), on mlx's CUDA backend:
 

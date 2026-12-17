@@ -83,7 +83,7 @@ class ContextManifest:
     missing_dependencies: tuple[str, ...]
     total_tokens: int
     # Items handed to the reducer (kind, ref, tier, tokens). Without this a reduced
-    # context's retrieval choices would be lost (see docs/review_notes.md b8).
+    # context's retrieval choices would be lost.
     reduced_from: tuple[tuple[str, str, int, int], ...] = ()
 
 

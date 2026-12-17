@@ -92,7 +92,7 @@ serve() {  # GPU PORT MODEL NAME CONTEXT PARALLEL MEMORY_FRACTION
 }
 # LM Studio's MLX engine (madoc_agents.mlx_server) inside the Ubuntu container, on the GPU.
 # Repeat penalty 1.1 is LM Studio's default, which it applies although their client does not
-# ask for it: with it, replies are byte-identical to LM Studio's (docs/review_notes.md).
+# ask for it: with it, replies are byte-identical to LM Studio's.
 # shellcheck source=container.sh
 . "$REPO/scripts/greatlakes/container.sh"   # sets APPT; skips the cluster's do-nothing singularity stub
 APPT=""; [ "$BACKEND" = mlx ] && { find_container_tool || true; }

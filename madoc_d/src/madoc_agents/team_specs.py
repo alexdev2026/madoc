@@ -39,7 +39,7 @@ TEMPLATE = '''\
 #   madoc check {rel}
 #   madoc run   {rel} [--resume [--retry-failed]]
 # Needs LM Studio (or `python -m madoc_agents.team_mock`) on $MADOC_TEAM_BASE_URL
-# (default http://127.0.0.1:1234/v1); see docs/cloudlab.md.
+# (default http://127.0.0.1:1234/v1).
 run_id = "team-{dataset_id}-{system}"
 journal = "{up}/work/runs/{dataset}/{system}.sqlite"
 export_dir = "{up}/work/runs/{dataset}/exports"

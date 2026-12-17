@@ -3,7 +3,7 @@
 #   madoc check examples/team/sample_autogen_baseline_1.toml
 #   madoc run   examples/team/sample_autogen_baseline_1.toml [--resume [--retry-failed]]
 # Needs LM Studio (or `python -m madoc_agents.team_mock`) on $MADOC_TEAM_BASE_URL
-# (default http://127.0.0.1:1234/v1); see docs/cloudlab.md.
+# (default http://127.0.0.1:1234/v1).
 run_id = "team-sample-autogen-baseline_1"
 journal = "../../work/runs/sample/autogen/baseline_1.sqlite"
 export_dir = "../../work/runs/sample/autogen/exports"

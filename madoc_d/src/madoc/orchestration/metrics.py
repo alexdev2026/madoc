@@ -32,7 +32,6 @@ def export_run(journal: RunJournal, run_id: str, out_dir: str | Path, *,
                         + the set MADoc-D's writer tier 1 derives) for retrieval scoring
       references.jsonl  with ``references``: {"component_id", "reference"} per eligible
                         component that has one
-    See docs/integration.md for the full schema.
     """
     info = journal.get_run(run_id)
     if info is None:
