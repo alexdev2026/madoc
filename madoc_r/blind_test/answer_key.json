@@ -1,0 +1,202 @@
+{
+  "G02": {
+    "component_id": "autogen::python/packages/autogen-ext/src/autogen_ext/tools/azure/_ai_search.py::BaseAzureAISearchTool._process_credential",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "B"
+  },
+  "G22": {
+    "component_id": "autogen::python/packages/autogen-ext/src/autogen_ext/code_executors/azure/_azure_container_code_executor.py::ACADynamicSessionsCodeExecutor.execute_code_blocks",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "B"
+  },
+  "G14": {
+    "component_id": "autogen::python/packages/autogen-agentchat/src/autogen_agentchat/base/_task.py::TaskRunner.run",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "B"
+  },
+  "G25": {
+    "component_id": "ChatDev::runtime/node/executor/loop_timer_executor.py::LoopTimerNodeExecutor",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "A"
+  },
+  "G18": {
+    "component_id": "ChatDev::runtime/node/executor/base.py::NodeExecutor.execute",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "A"
+  },
+  "G07": {
+    "component_id": "MetaGPT::metagpt/tools/libs/email_login.py::email_login_imap",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "B"
+  },
+  "G16": {
+    "component_id": "MetaGPT::metagpt/utils/text.py::split_paragraph",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "A"
+  },
+  "G36": {
+    "component_id": "MetaGPT::metagpt/roles/searcher.py::Searcher",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "A"
+  },
+  "G11": {
+    "component_id": "MetaGPT::metagpt/actions/search_enhanced_qa.py::SearchEnhancedQA.run",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "B"
+  },
+  "G12": {
+    "component_id": "MetaGPT::metagpt/schema.py::Document.load",
+    "rater_key": "amber-falcon-27",
+    "madoc_side": "A"
+  },
+  "G05": {
+    "component_id": "MetaGPT::metagpt/actions/rebuild_class_view.py::RebuildClassView._diff_path",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "A"
+  },
+  "G03": {
+    "component_id": "ChatDev::functions/function_calling/web.py::web_search",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "A"
+  },
+  "G31": {
+    "component_id": "MetaGPT::metagpt/utils/report.py::GalleryReporter",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "A"
+  },
+  "G08": {
+    "component_id": "MetaGPT::metagpt/utils/common.py::remove_affix",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "B"
+  },
+  "G39": {
+    "component_id": "MetaGPT::metagpt/actions/extract_readme.py::ExtractReadMe",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "B"
+  },
+  "G13": {
+    "component_id": "MetaGPT::metagpt/strategy/base.py::ThoughtTree.update_node",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "B"
+  },
+  "G29": {
+    "component_id": "MetaGPT::examples/di/InfiAgent-DABench/DABench.py::reformat",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "A"
+  },
+  "G27": {
+    "component_id": "autogen::python/packages/autogen-ext/src/autogen_ext/code_executors/local/__init__.py::LocalCommandLineCodeExecutor.stop",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "B"
+  },
+  "G15": {
+    "component_id": "autogen::python/packages/autogen-core/src/autogen_core/models/_model_client.py::ChatCompletionClient.create_stream",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "B"
+  },
+  "G30": {
+    "component_id": "autogen::python/packages/autogen-core/src/autogen_core/_queue.py::Queue.shutdown",
+    "rater_key": "cobalt-otter-58",
+    "madoc_side": "A"
+  },
+  "G09": {
+    "component_id": "autogen::python/packages/autogen-studio/autogenstudio/eval/orchestrator.py::EvalOrchestrator.tabulate_results",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "B"
+  },
+  "G24": {
+    "component_id": "ChatDev::runtime/node/agent/providers/base.py::ModelProvider.call_model",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "B"
+  },
+  "G37": {
+    "component_id": "MetaGPT::metagpt/actions/invoice_ocr.py::InvoiceOCR",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "B"
+  },
+  "G38": {
+    "component_id": "MetaGPT::metagpt/utils/custom_decoder.py::py_scanstring",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "A"
+  },
+  "G21": {
+    "component_id": "autogen::python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_graph/_digraph_group_chat.py::GraphFlowManager._build_lookup_tables",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "B"
+  },
+  "G32": {
+    "component_id": "MetaGPT::metagpt/repo_parser.py::DotClassRelationship",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "A"
+  },
+  "G34": {
+    "component_id": "autogen::python/packages/autogen-core/src/autogen_core/_agent_id.py::AgentId.type",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "A"
+  },
+  "G01": {
+    "component_id": "MetaGPT::metagpt/utils/s3.py::S3.get_object",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "A"
+  },
+  "G35": {
+    "component_id": "MetaGPT::metagpt/actions/write_tutorial.py::WriteDirectory.run",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "B"
+  },
+  "G40": {
+    "component_id": "autogen::python/packages/autogen-ext/src/autogen_ext/tools/mcp/_host/_elicitation.py::Elicitor",
+    "rater_key": "jade-heron-14",
+    "madoc_side": "A"
+  },
+  "G33": {
+    "component_id": "autogen::python/packages/autogen-core/src/autogen_core/_subscription.py::Subscription.id",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "B"
+  },
+  "G10": {
+    "component_id": "MetaGPT::metagpt/utils/common.py::check_http_endpoint",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "A"
+  },
+  "G04": {
+    "component_id": "MetaGPT::examples/di/InfiAgent-DABench/DABench.py::parse_prediction",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "A"
+  },
+  "G23": {
+    "component_id": "autogen::python/packages/autogen-core/src/autogen_core/_agent_runtime.py::AgentRuntime.agent_save_state",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "A"
+  },
+  "G20": {
+    "component_id": "MetaGPT::metagpt/repo_parser.py::DotReturn.sort",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "B"
+  },
+  "G26": {
+    "component_id": "autogen::python/packages/autogen-core/src/autogen_core/_routed_agent.py::message_handler",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "A"
+  },
+  "G19": {
+    "component_id": "autogen::python/packages/autogen-ext/src/autogen_ext/tools/mcp/_stdio.py::StdioMcpToolAdapter._from_config",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "B"
+  },
+  "G28": {
+    "component_id": "MetaGPT::metagpt/utils/report.py::TerminalReporter",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "B"
+  },
+  "G06": {
+    "component_id": "MetaGPT::metagpt/actions/requirement_analysis/trd/detect_interaction.py::DetectInteraction.run",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "A"
+  },
+  "G17": {
+    "component_id": "ChatDev::runtime/node/executor/factory.py::NodeExecutorFactory.create_executors",
+    "rater_key": "ruby-lynx-93",
+    "madoc_side": "B"
+  }
+}

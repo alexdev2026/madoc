@@ -1,0 +1,35 @@
+{
+  "itsdangerous": [
+    "itsdangerous::src/itsdangerous/_json.py",
+    "itsdangerous::src/itsdangerous/encoding.py",
+    "itsdangerous::src/itsdangerous/exc.py",
+    "itsdangerous::src/itsdangerous/serializer.py",
+    "itsdangerous::src/itsdangerous/signer.py",
+    "itsdangerous::src/itsdangerous/timed.py",
+    "itsdangerous::src/itsdangerous/url_safe.py"
+  ],
+  "MemGPT": [
+    "MemGPT::memgpt/agent_base.py",
+    "MemGPT::memgpt/cli/cli.py",
+    "MemGPT::memgpt/interface.py",
+    "MemGPT::memgpt/main.py"
+  ],
+  "ChatDev": [
+    "ChatDev::entity/configs/node/python_runner.py",
+    "ChatDev::server/models.py",
+    "ChatDev::server/routes/execute_sync.py",
+    "ChatDev::server/routes/vuegraphs.py"
+  ],
+  "MetaGPT": [
+    "MetaGPT::metagpt/actions/write_code_plan_and_change_an.py",
+    "MetaGPT::metagpt/ext/aflow/benchmark/hotpotqa.py",
+    "MetaGPT::metagpt/ext/sela/data/dataset.py",
+    "MetaGPT::metagpt/strategy/tot_schema.py"
+  ],
+  "autogen": [
+    "autogen::python/packages/agbench/benchmarks/HumanEval/Templates/AgentChat/custom_code_executor.py",
+    "autogen::python/samples/core_distributed-group-chat/_utils.py",
+    "autogen::python/samples/core_grpc_worker_runtime/run_worker_pub_sub.py",
+    "autogen::python/samples/gitty/src/gitty/_gitty.py"
+  ]
+}

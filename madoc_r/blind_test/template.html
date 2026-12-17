@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docstring Blind Test</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #5d6676;
+    --line: #dde1e7; --accent: #2f5bd3; --accent-soft: #e8eefc; --code-bg: #f3f4f7;
+    --ok: #1f7a4d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .hidden { display: none !important; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--ink); padding: 8px 16px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+                    width: 100%; background: #fff; color: var(--ink); }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  .error { color: #b3261e; margin-top: 10px; min-height: 1.5em; }
+
+  #start { max-width: 560px; margin: 60px auto; }
+  #start ul { padding-left: 20px; color: var(--muted); }
+
+  .topbar { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+  .topbar .grow { flex: 1; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 18px; }
+  .progress > div { height: 100%; background: var(--accent); transition: width .2s; }
+  .meta { font-size: 13px; color: var(--muted); margin-bottom: 8px; word-break: break-all; }
+  .meta b { color: var(--ink); font-size: 16px; }
+  .pill { display: inline-block; background: var(--code-bg); border: 1px solid var(--line); border-radius: 99px;
+          padding: 1px 9px; font-size: 12px; margin-right: 6px; color: var(--muted); }
+
+  pre { margin: 0; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        white-space: pre; overflow: auto; tab-size: 4; }
+  .source { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px;
+            max-height: 46vh; overflow: auto; }
+  .source table { border-collapse: collapse; width: 100%; }
+  .source td { padding: 0 10px; vertical-align: top; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+  .source td.n { color: #9aa1ad; text-align: right; user-select: none; width: 1%; border-right: 1px solid var(--line); }
+
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 900px) { .choices { grid-template-columns: 1fr; } }
+  .choice { border: 2px solid var(--line); border-radius: 10px; background: var(--panel); padding: 0;
+            text-align: left; display: flex; flex-direction: column; min-width: 0; }
+  .choice:hover { border-color: #aebde8; }
+  .choice.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .choice .head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+                  border-bottom: 1px solid var(--line); font-weight: 600; }
+  .choice .tick { font-size: 13px; color: var(--accent); visibility: hidden; }
+  .choice.selected .tick { visibility: visible; }
+  .choice pre { padding: 14px; white-space: pre-wrap; word-break: break-word; max-height: 40vh; }
+
+  .nav { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+  .nav .grow { flex: 1; }
+  .comment { margin-top: 14px; }
+  .comment textarea { min-height: 44px; resize: vertical; }
+  .keys { font-size: 12px; color: var(--muted); }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px;
+        font-size: 11px; background: #fff; }
+
+  #done { max-width: 620px; margin: 60px auto; text-align: center; }
+  #done .big { font-size: 40px; color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Start screen -->
+  <section id="start" class="card">
+    <h1>Docstring Blind Test</h1>
+    <p class="muted">You will see 10 Python components. For each one, read the source code and pick the docstring
+      you would rather have in the codebase.</p>
+    <ul>
+      <li>Judge accuracy first (does it describe what the code really does?), then completeness and clarity.</li>
+      <li>The two docstrings come from different sources, and their order is random.</li>
+      <li>Your progress is saved in this browser, so you can close the page and come back.</li>
+      <li>At the end, a CSV file downloads. Send it back to the organiser.</li>
+    </ul>
+    <label for="key">Access key</label>
+    <input id="key" autocomplete="off" spellcheck="false" placeholder="e.g. word-word-00">
+    <label for="rater">Your name or initials</label>
+    <input id="rater" autocomplete="off" placeholder="Optional">
+    <div class="error" id="startError"></div>
+    <button class="primary" id="startBtn">Start</button>
+  </section>
+
+  <!-- Test screen -->
+  <section id="test" class="hidden">
+    <div class="topbar">
+      <h1 class="grow">Docstring Blind Test</h1>
+      <span class="muted" id="counter"></span>
+    </div>
+    <div class="progress"><div id="bar"></div></div>
+
+    <div class="card">
+      <div class="meta" id="meta"></div>
+      <div class="source" id="source"></div>
+
+      <div class="choices">
+        <button class="choice" id="choiceA" data-side="A">
+          <div class="head"><span>Docstring A</span><span class="tick">✓ Preferred</span></div>
+          <pre id="docA"></pre>
+        </button>
+        <button class="choice" id="choiceB" data-side="B">
+          <div class="head"><span>Docstring B</span><span class="tick">✓ Preferred</span></div>
+          <pre id="docB"></pre>
+        </button>
+      </div>
+
+      <div class="comment">
+        <label for="comment" style="margin-top:0">Comment <span class="muted" style="font-weight:400">(optional)</span></label>
+        <textarea id="comment" placeholder="Anything notable, e.g. one of them is wrong about something"></textarea>
+      </div>
+
+      <div class="nav">
+        <button id="prevBtn">← Previous</button>
+        <button id="nextBtn" class="primary">Next →</button>
+        <span class="grow"></span>
+        <span class="keys"><kbd>A</kbd> / <kbd>B</kbd> choose · <kbd>←</kbd> <kbd>→</kbd> move</span>
+        <button id="finishBtn" class="primary" disabled>Finish and download CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Done screen -->
+  <section id="done" class="card hidden">
+    <div class="big">✓</div>
+    <h1>Thank you!</h1>
+    <p class="muted">Your results were downloaded as <b id="fileName"></b>. Please send that file back.</p>
+    <p><button id="againBtn">Download the CSV again</button> <button id="backBtn">Review my answers</button></p>
+  </section>
+</div>
+
+<script>
+"use strict";
+// One entry per access key: base64 of the UTF-8 JSON list of items.
+const DATA = /*__DATA__*/{};
+
+const $ = (id) => document.getElementById(id);
+let key = "", rater = "", items = [], state = null, index = 0, shownAt = 0;
+
+function decode(b64) {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function storageKey() { return "madoc-blind-test:" + key; }
+function save() { try { localStorage.setItem(storageKey(), JSON.stringify(state)); } catch (e) {} }
+function load() {
+  try { return JSON.parse(localStorage.getItem(storageKey()) || "null"); } catch (e) { return null; }
+}
+
+function start() {
+  const entered = $("key").value.trim().toLowerCase();
+  if (!DATA[entered]) { $("startError").textContent = "That key is not recognised. Check it and try again."; return; }
+  key = entered;
+  items = decode(DATA[key]);
+  state = load() || { rater: "", answers: {}, index: 0 };
+  rater = $("rater").value.trim() || state.rater || "";
+  state.rater = rater;
+  index = Math.min(state.index || 0, items.length - 1);
+  save();
+  $("start").classList.add("hidden");
+  $("test").classList.remove("hidden");
+  show();
+}
+
+function answerFor(item) {
+  return state.answers[item.id] || (state.answers[item.id] = { choice: "", seconds: 0, comment: "", answeredAt: "" });
+}
+
+function addTime() {
+  if (!shownAt || !items[index]) return;
+  answerFor(items[index]).seconds += (Date.now() - shownAt) / 1000;
+  shownAt = Date.now();
+}
+
+function renderSource(code) {
+  const table = document.createElement("table");
+  code.split("\n").forEach((line, i) => {
+    const row = table.insertRow();
+    const n = row.insertCell(); n.className = "n"; n.textContent = i + 1;
+    row.insertCell().textContent = line;
+  });
+  $("source").replaceChildren(table);
+  $("source").scrollTop = 0;
+}
+
+function show() {
+  const item = items[index];
+  const answer = answerFor(item);
+  $("meta").innerHTML = "";
+  const title = document.createElement("div");
+  const name = document.createElement("b"); name.textContent = item.name;
+  title.append(name);
+  const pills = document.createElement("div");
+  pills.style.margin = "4px 0";
+  for (const text of [item.kind, item.repo]) {
+    const p = document.createElement("span"); p.className = "pill"; p.textContent = text; pills.append(p);
+  }
+  const path = document.createElement("div"); path.textContent = item.path;
+  $("meta").append(title, pills, path);
+  renderSource(item.source);
+  $("docA").textContent = item.a;
+  $("docB").textContent = item.b;
+  $("docA").scrollTop = 0; $("docB").scrollTop = 0;
+  $("comment").value = answer.comment || "";
+  updateChoice();
+  shownAt = Date.now();
+  state.index = index; save();
+}
+
+function updateChoice() {
+  const answer = answerFor(items[index]);
+  $("choiceA").classList.toggle("selected", answer.choice === "A");
+  $("choiceB").classList.toggle("selected", answer.choice === "B");
+  const answered = items.filter((it) => state.answers[it.id] && state.answers[it.id].choice).length;
+  $("counter").textContent = `Item ${index + 1} of ${items.length} · ${answered} answered`;
+  $("bar").style.width = (100 * answered / items.length) + "%";
+  $("prevBtn").disabled = index === 0;
+  $("nextBtn").disabled = index === items.length - 1;
+  $("finishBtn").disabled = answered < items.length;
+  $("finishBtn").title = answered < items.length ? "Answer every item first" : "";
+}
+
+function choose(side) {
+  const answer = answerFor(items[index]);
+  answer.choice = side;
+  answer.answeredAt = new Date().toISOString();
+  save();
+  updateChoice();
+}
+
+function go(step) {
+  const next = index + step;
+  if (next < 0 || next >= items.length) return;
+  addTime(); save();
+  index = next;
+  show();
+}
+
+function csvCell(value) {
+  const text = String(value ?? "");
+  return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+function fileName() { return `blind_test_${key}.csv`; }
+
+function download() {
+  const header = ["rater_key", "rater_name", "item_id", "position", "choice", "seconds_on_item", "comment", "answered_at"];
+  const lines = [header.join(",")];
+  items.forEach((item, i) => {
+    const a = state.answers[item.id] || {};
+    lines.push([key, rater, item.id, i + 1, a.choice || "", (a.seconds || 0).toFixed(1), a.comment || "", a.answeredAt || ""]
+      .map(csvCell).join(","));
+  });
+  const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName();
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function finish() {
+  addTime(); save();
+  download();
+  $("fileName").textContent = fileName();
+  $("test").classList.add("hidden");
+  $("done").classList.remove("hidden");
+}
+
+$("startBtn").onclick = start;
+$("key").addEventListener("keydown", (e) => { if (e.key === "Enter") start(); });
+$("rater").addEventListener("keydown", (e) => { if (e.key === "Enter") start(); });
+$("choiceA").onclick = () => choose("A");
+$("choiceB").onclick = () => choose("B");
+$("prevBtn").onclick = () => go(-1);
+$("nextBtn").onclick = () => go(1);
+$("finishBtn").onclick = finish;
+$("againBtn").onclick = download;
+$("backBtn").onclick = () => { $("done").classList.add("hidden"); $("test").classList.remove("hidden"); show(); };
+$("comment").addEventListener("input", () => { answerFor(items[index]).comment = $("comment").value; save(); });
+
+document.addEventListener("keydown", (e) => {
+  if ($("test").classList.contains("hidden")) return;
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "a" || e.key === "A") choose("A");
+  else if (e.key === "b" || e.key === "B") choose("B");
+  else if (e.key === "ArrowRight") go(1);
+  else if (e.key === "ArrowLeft") go(-1);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+rater_key,rater_name,item_id,repository,kind,choice,preferred,seconds_on_item,comment
+jade-heron-14,Alex,G01,MetaGPT,method,B,Ground truth,63.6,"Very similar, but slightly more descriptive in object_name being the complete path rather than just ""key"""
+amber-falcon-27,Gautham,G02,autogen,method,B,MADoc,54.7,
+cobalt-otter-58,AQ,G03,ChatDev,function,B,Ground truth,144.4,"Docstring A is inaccurate about the condition when a JSONDecodeError is raised, it is simply caught and the response.text is returned."
+ruby-lynx-93,Mythri,G04,MetaGPT,function,A,MADoc,346.2,
+cobalt-otter-58,AQ,G05,MetaGPT,method,B,Ground truth,77.7,
+ruby-lynx-93,Mythri,G06,MetaGPT,method,A,MADoc,202.6,
+amber-falcon-27,Gautham,G07,MetaGPT,function,B,MADoc,46.2,
+cobalt-otter-58,AQ,G08,MetaGPT,function,A,Ground truth,84.0,Docstring A's examples are not very useful as they all show the same case (nothing is actually removed).
+jade-heron-14,Alex,G09,autogen,method,B,MADoc,220.5,
+ruby-lynx-93,Mythri,G10,MetaGPT,function,B,Ground truth,160.9,
+amber-falcon-27,Gautham,G11,MetaGPT,method,B,MADoc,61.1,
+amber-falcon-27,Gautham,G12,MetaGPT,method,B,Ground truth,48.5,
+cobalt-otter-58,AQ,G13,MetaGPT,method,A,Ground truth,19.8,
+amber-falcon-27,Gautham,G14,autogen,method,B,MADoc,29.8,
+cobalt-otter-58,AQ,G15,autogen,method,B,MADoc,30.5,
+amber-falcon-27,Gautham,G16,MetaGPT,function,A,MADoc,23.7,
+ruby-lynx-93,Mythri,G17,ChatDev,method,B,MADoc,65.7,
+amber-falcon-27,Gautham,G18,ChatDev,method,A,MADoc,35.1,
+ruby-lynx-93,Mythri,G19,autogen,method,A,Ground truth,142.9,
+ruby-lynx-93,Mythri,G20,MetaGPT,method,A,Ground truth,102.1,
+jade-heron-14,Alex,G21,autogen,method,B,MADoc,203.9,"While it doesn't include the args, docstring B is simpler and more descriptive instead of just using variable names"
+amber-falcon-27,Gautham,G22,autogen,method,B,MADoc,36.3,
+ruby-lynx-93,Mythri,G23,autogen,method,A,MADoc,524.9,
+jade-heron-14,Alex,G24,ChatDev,method,B,MADoc,16.4,
+amber-falcon-27,Gautham,G25,ChatDev,class,A,MADoc,47.4,
+ruby-lynx-93,Mythri,G26,autogen,function,B,Ground truth,993.6,"Docstring A states that when func is None, the handler accepts any message type, which is wrong because the accepted message types are determined by the function's type hints."
+cobalt-otter-58,AQ,G27,autogen,method,B,MADoc,20.4,
+ruby-lynx-93,Mythri,G28,MetaGPT,class,A,Ground truth,152.1,
+cobalt-otter-58,AQ,G29,MetaGPT,function,B,Ground truth,88.7,
+cobalt-otter-58,AQ,G30,autogen,method,A,MADoc,38.5,
+cobalt-otter-58,AQ,G31,MetaGPT,class,A,MADoc,143.8,"Docstring B is not a useable docstring, providing no useful information about the class. Docstring A extends beyond the scope of the class object, providing argument and return information for the class functions, which should have the own docstrings later. "
+jade-heron-14,Alex,G32,MetaGPT,class,A,MADoc,218.7,
+ruby-lynx-93,Mythri,G33,autogen,method,B,MADoc,1049.7,"Docstring A says, ""Usually this is a UUID"", which is an assumption, and not explicitly mentioned in the given code"
+jade-heron-14,Alex,G34,autogen,method,B,Ground truth,504.1,I prefer Docstring B if somewhere along the line a string identified that does not fit the description (since not all python strings have to) will cause an error. I could see this docstring helping debug an error caused by that exactly.
+jade-heron-14,Alex,G35,MetaGPT,method,B,MADoc,7.7,
+amber-falcon-27,Gautham,G36,MetaGPT,class,A,MADoc,11.7,
+jade-heron-14,Alex,G37,MetaGPT,class,B,MADoc,18.1,Docstring A missing returns and exceptions
+jade-heron-14,Alex,G38,MetaGPT,function,A,MADoc,84.0,
+cobalt-otter-58,AQ,G39,MetaGPT,class,B,MADoc,232.8,"Docstring B describes the class well, but the bits about the arguments, return values, and exceptions are incomplete."
+jade-heron-14,Alex,G40,autogen,class,A,MADoc,165.6,

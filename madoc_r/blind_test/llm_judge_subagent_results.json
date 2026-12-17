@@ -1,0 +1,242 @@
+{
+ "G01": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "Both are accurate and complete; A is marginally more precise in naming the object key.",
+  "preferred": "MADoc"
+ },
+ "G02": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B is accurate and notes the dict-to-AzureKeyCredential conversion, while A overclaims ValueError for 'invalid format' cases that actually raise TypeError.",
+  "preferred": "Ground truth"
+ },
+ "G03": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "A wrongly claims JSONDecodeError is raised when the code catches it and returns raw text; B's value lists are unverified but less harmful.",
+  "preferred": "Ground truth"
+ },
+ "G04": {
+  "choice": "B",
+  "confidence": "low",
+  "reason": "B describes the parsing steps and expected @metric[value] format more concretely and accurately.",
+  "preferred": "MADoc"
+ },
+ "G05": {
+  "choice": "B",
+  "confidence": "high",
+  "reason": "B explains the +/-/= indicators with correct examples, while A is vague.",
+  "preferred": "Ground truth"
+ },
+ "G06": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B covers the LLM prompting, retry behaviour and RetryError, matching the retry decorator; A omits these.",
+  "preferred": "MADoc"
+ },
+ "G07": {
+  "choice": "B",
+  "confidence": "high",
+  "reason": "A falsely says None is returned on failed login; B correctly documents the AssertionError for unknown domains.",
+  "preferred": "MADoc"
+ },
+ "G08": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B explains each affix mode with correct examples, while A is generic.",
+  "preferred": "Ground truth"
+ },
+ "G09": {
+  "choice": "A",
+  "confidence": "medium",
+  "reason": "A accurately describes parallel fetching, sorted dimensions and RunEntry output; B is vaguer and speculates about visualization.",
+  "preferred": "MADoc"
+ },
+ "G10": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "Both are equivalent and correct; A gives typed, slightly clearer arguments.",
+  "preferred": "Ground truth"
+ },
+ "G11": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "A describes the full pipeline (validate, rewrite, build context, answer) more completely, though its ValueError detail is somewhat specific.",
+  "preferred": "MADoc"
+ },
+ "G12": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B explains project_path's role in computing the root path, which A leaves unexplained.",
+  "preferred": "MADoc"
+ },
+ "G13": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B correctly says it creates new nodes from dict keys with the parent set, while A misleadingly says it updates the tree.",
+  "preferred": "MADoc"
+ },
+ "G14": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "A documents the TaskResult return, while B omits returns and makes statefulness claims not visible in the stub source.",
+  "preferred": "MADoc"
+ },
+ "G15": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B documents every parameter's options and the stream ending with CreateResult in more depth.",
+  "preferred": "Ground truth"
+ },
+ "G16": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "B states a wrong sep default ('.' rather than '.,'); A is vague but not wrong.",
+  "preferred": "Ground truth"
+ },
+ "G17": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B is more complete, including the defaulting of subgraphs to an empty dict and the return mapping.",
+  "preferred": "MADoc"
+ },
+ "G18": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "A gives more useful return semantics (an empty list suppresses propagation) for this abstract method, which matches executor behaviour elsewhere.",
+  "preferred": "Ground truth"
+ },
+ "G19": {
+  "choice": "B",
+  "confidence": "low",
+  "reason": "B notes that the config supplies the server params and tool, which is slightly more informative.",
+  "preferred": "MADoc"
+ },
+ "G20": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "A precisely states that it sorts in place and returns the list; B's 'after making changes' phrasing is vaguer.",
+  "preferred": "MADoc"
+ },
+ "G21": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B names both tables, explains the grouping by target and documents the graph argument.",
+  "preferred": "Ground truth"
+ },
+ "G22": {
+  "choice": "A",
+  "confidence": "high",
+  "reason": "B documents a nonexistent input_files parameter; A correctly describes the setup steps before execution.",
+  "preferred": "MADoc"
+ },
+ "G23": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "A is clean and informative, while B includes a stray signature line.",
+  "preferred": "Ground truth"
+ },
+ "G24": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "A omits the timeline parameter; B documents all parameters.",
+  "preferred": "MADoc"
+ },
+ "G25": {
+  "choice": "A",
+  "confidence": "high",
+  "reason": "A accurately describes both modes, including standard-mode suppression; B omits that standard mode returns an empty list.",
+  "preferred": "Ground truth"
+ },
+ "G26": {
+  "choice": "A",
+  "confidence": "medium",
+  "reason": "A gives accurate usage and signature requirements for the decorator; B contains misleading claims about func=None registering a handler for any message type.",
+  "preferred": "Ground truth"
+ },
+ "G27": {
+  "choice": "A",
+  "confidence": "medium",
+  "reason": "A covers both the temp-dir cleanup and the reset of the started state.",
+  "preferred": "Ground truth"
+ },
+ "G28": {
+  "choice": "B",
+  "confidence": "high",
+  "reason": "A is malformed and invents a str return and requests.HTTPError; B explains the class's purpose.",
+  "preferred": "Ground truth"
+ },
+ "G29": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "Both are correct; A describes the prompt construction (question, response, template) more precisely, while B includes an unverifiable source URL.",
+  "preferred": "MADoc"
+ },
+ "G30": {
+  "choice": "A",
+  "confidence": "high",
+  "reason": "A correctly explains the shutdown semantics; B wrongly says pending futures are cancelled when they are actually resolved with None.",
+  "preferred": "Ground truth"
+ },
+ "G31": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "A is malformed boilerplate; B explains the image-path and meta reporting purpose.",
+  "preferred": "Ground truth"
+ },
+ "G32": {
+  "choice": "A",
+  "confidence": "medium",
+  "reason": "A documents all attributes correctly, while B asserts unsupported enum values for relationship.",
+  "preferred": "Ground truth"
+ },
+ "G33": {
+  "choice": "A",
+  "confidence": "medium",
+  "reason": "A adds useful implementer guidance (unique, usually a UUID) without filler Args.",
+  "preferred": "Ground truth"
+ },
+ "G34": {
+  "choice": "A",
+  "confidence": "low",
+  "reason": "A matches the simple getter; B's character constraints are not supported by the source.",
+  "preferred": "MADoc"
+ },
+ "G35": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "A wrongly claims *args/**kwargs are passed to the LLM and invents an exception; B describes the returned structure.",
+  "preferred": "Ground truth"
+ },
+ "G36": {
+  "choice": "B",
+  "confidence": "low",
+  "reason": "B gives the defaults and the search-and-summarize purpose, despite filler Returns and Raises sections.",
+  "preferred": "MADoc"
+ },
+ "G37": {
+  "choice": "B",
+  "confidence": "high",
+  "reason": "A invents a language parameter and a wrong name default; B correctly covers inputs, outputs and the file-type exception.",
+  "preferred": "MADoc"
+ },
+ "G38": {
+  "choice": "A",
+  "confidence": "medium",
+  "reason": "A documents the JSONDecodeError cases B omits, as well as the parameters and return.",
+  "preferred": "MADoc"
+ },
+ "G39": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "A invents a NotImplementedError and mislabels the attributes as Args; B is brief but correct.",
+  "preferred": "Ground truth"
+ },
+ "G40": {
+  "choice": "B",
+  "confidence": "medium",
+  "reason": "B explains the purpose clearly, while A has a stray header and meaningless Args/Returns/Raises filler.",
+  "preferred": "Ground truth"
+ }
+}
