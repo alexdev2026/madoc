@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One-time setup (macOS or Linux). Needs git and uv (https://docs.astral.sh/uv/). Idempotent.
 #   scripts/setup.sh
-# 1. unpacks the data (data/madoc-data.tar.gz) into pipeline/data/
-# 2. pipeline: its locked environment (Python 3.14) and its test suite
+# 1. unpacks the data (data/madoc-data.tar.gz) into pipeline/data/ and madoc_r/data/
+# 2. pipeline and madoc_r: their locked environments (Python 3.14) and test suites
 # 3. MADoc-D: its environments, the run indexes (itsdangerous, the 300-component sample,
 #    the full evaluation set) and its test suite (madoc_d/scripts/team/prepare.sh)
 # 4. the models' tokenizer files (a few MB, from Hugging Face), which token counting reads;
@@ -16,9 +16,13 @@ echo "=== 1. data"
 if [ -f pipeline/data/madoc.db ]; then echo "pipeline/data/madoc.db exists; not unpacked again"
 else mkdir -p pipeline/data && tar -C pipeline -xzf data/madoc-data.tar.gz && echo "unpacked into pipeline/data/"; fi
 
-echo "=== 2. pipeline (preprocessing, agents, baselines, evaluation)"
+if [ -f madoc_r/data/madoc.db ]; then echo "madoc_r/data/madoc.db exists; not unpacked again"
+else mkdir -p madoc_r/data && tar -C madoc_r -xzf data/madoc-data.tar.gz && echo "unpacked into madoc_r/data/"; fi
+
+echo "=== 2. pipeline (preprocessing, agents, baselines, evaluation) and madoc_r (MADoc-R)"
 uv python install 3.14
 (cd pipeline && uv sync --frozen -q && uv run pytest -q 2>&1 | tail -1)
+(cd madoc_r && uv sync --frozen -q && uv run pytest -q 2>&1 | tail -1)
 
 echo "=== 3. tokenizer files"
 TOK="$ROOT/tokenizers"

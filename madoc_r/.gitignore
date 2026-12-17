@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+.DS_Store
+data/
+experiments.ipynb
+
+# Test cache
+.pytest_cache/
+
+# Reports that are only kept on this computer
+/report/
