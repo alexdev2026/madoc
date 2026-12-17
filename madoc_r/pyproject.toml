@@ -1,0 +1,23 @@
+[project]
+name = "madoc"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "nltk>=3.10.4",
+    "pydantic>=2.12",
+    "rouge-score>=0.1.2",
+    "sacrebleu>=2.6.0",
+    "tokenizers>=0.23",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+norecursedirs = ["fixtures"]
